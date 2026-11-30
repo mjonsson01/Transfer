@@ -148,7 +148,7 @@ void PhysicsSystem::advanceIntegratedTrajectories(float frame_seconds, Trajector
     const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
     while (m_trace_time_accumulator >= PHYSICS_TIME_STEP && m_trace_ticks_done < TRAJECTORY_HORIZON_TICKS)
     {
-        integrateUniversePhysics(m_prediction_universe_state); // the integrator only: no collisions, no controls
+        integrateUniversePhysics(m_prediction_universe_state, DebrisContacts::Skip); // no collisions, no controls
         m_trace_time_accumulator -= PHYSICS_TIME_STEP;
         m_trace_ticks_done += 1;
         if (m_trace_ticks_done % TRAJECTORY_TICKS_PER_POINT == 0)
@@ -229,7 +229,7 @@ void PhysicsSystem::updateSpawnPreviewTrajectory(const UniverseState& universe_s
     const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
     while (m_preview_ticks_done < TRAJECTORY_HORIZON_TICKS)
     {
-        integrateUniversePhysics(m_preview_universe_state);
+        integrateUniversePhysics(m_preview_universe_state, DebrisContacts::Skip);
         m_preview_ticks_done += 1;
         if (m_preview_ticks_done % TRAJECTORY_TICKS_PER_POINT == 0)
         {

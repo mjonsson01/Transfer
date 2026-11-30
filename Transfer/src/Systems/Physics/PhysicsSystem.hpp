@@ -74,7 +74,13 @@ class PhysicsSystem
                             Trajectories& trajectories, const UIState& ui_state);
 
   private:
-    void integrateUniversePhysics(UniverseState& universe_state);
+    // Debris contacts are part of the real tick's motion, but not of the trajectory predictions
+    enum class DebrisContacts
+    {
+        Skip,
+        Resolve,
+    };
+    void integrateUniversePhysics(UniverseState& universe_state, DebrisContacts debris_contacts);
     // With reflective walls: keeps every body (and the ship) inside the world's edges, bouncing them back
     void bounceOffWorldWalls(UniverseState& universe_state);
     // How the collision box tells which side of it a body is on: where the body started this physics step

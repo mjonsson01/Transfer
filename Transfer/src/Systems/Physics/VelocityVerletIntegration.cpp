@@ -3,39 +3,49 @@
 #include "Systems/Physics/VelocityVerletIntegration.hpp"
 #include "Utilities/CustomMathUtilities.hpp"
 
-void integrateVelocityVerletFirstHalfStep(UniverseState& universe_state)
+void integrateVelocityVerletFirstHalfKick(UniverseState& universe_state)
 {
-    std::vector<GravitationalBody>& particles = universe_state.particles;
-    std::vector<GravitationalBody>& macro_bodies = universe_state.macro_bodies;
-
-    for (auto& particle : particles)
+    for (GravitationalBody& particle : universe_state.particles)
     {
-        applyVelocityVerletFirstHalfStep(particle);
+        applyVelocityVerletFirstHalfKick(particle);
     }
-    for (auto& macro_body : macro_bodies)
+    for (GravitationalBody& macro_body : universe_state.macro_bodies)
     {
-        applyVelocityVerletFirstHalfStep(macro_body);
-    }
-    if (universe_state.has_ship)
-    {
-        universe_state.ship.applyVelocityVerletFirstHalfStep();
+        applyVelocityVerletFirstHalfKick(macro_body);
     }
 }
 
-void applyVelocityVerletFirstHalfStep(GravitationalBody& grav_body)
+void integrateVelocityVerletDrift(UniverseState& universe_state)
 {
-    grav_body.previousPosition = grav_body.position;
+    for (GravitationalBody& particle : universe_state.particles)
+    {
+        applyVelocityVerletDrift(particle);
+    }
+    for (GravitationalBody& macro_body : universe_state.macro_bodies)
+    {
+        applyVelocityVerletDrift(macro_body);
+    }
+    if (universe_state.has_ship)
+    {
+        universe_state.ship.applyVelocityVerletFirstHalfStep(); // the ship's kick and move together
+    }
+}
+
+void applyVelocityVerletFirstHalfKick(GravitationalBody& grav_body)
+{
     grav_body.prevForce = grav_body.netForce;
     bool has_mass = !(firstWithinEpsilonOfSecond(grav_body.mass, 0.0));
     if (has_mass && !grav_body.isForceStatic)
     {
-        // Calculate the acceleration from the previous frame's final force
         DynamoEngine::Vector2D acceleration = grav_body.netForce * grav_body.invMass;
-        grav_body.velocity += acceleration * (PHYSICS_TIME_STEP / 2); // Half of a full integrated step
+        grav_body.velocity += acceleration * (PHYSICS_TIME_STEP / 2);
     }
-    // Step the position
+}
+
+void applyVelocityVerletDrift(GravitationalBody& grav_body)
+{
+    grav_body.previousPosition = grav_body.position;
     grav_body.position += grav_body.velocity * PHYSICS_TIME_STEP;
-    // Reset to force 0 for next frame
     grav_body.netForce = DynamoEngine::Vector2D(0.0, 0.0);
 }
 

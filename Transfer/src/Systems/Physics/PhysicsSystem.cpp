@@ -72,7 +72,7 @@ void PhysicsSystem::advanceUniverseState(UniverseState& universe_state, const Sh
 
         applyShipInputPhysics(universe_state, ship_controls);
 
-        integrateUniversePhysics(universe_state);
+        integrateUniversePhysics(universe_state, DebrisContacts::Resolve);
 
         cleanupGravBodies(universe_state);
     } // the whole tick is recorded here, before profiling is switched off again
@@ -81,12 +81,22 @@ void PhysicsSystem::advanceUniverseState(UniverseState& universe_state, const Sh
     m_profiler.endFrame();
 }
 
-void PhysicsSystem::integrateUniversePhysics(UniverseState& universe_state)
+void PhysicsSystem::integrateUniversePhysics(UniverseState& universe_state, DebrisContacts debris_contacts)
 {
-    // Update forces (grav, later will add electromagnetic)
     {
         DynamoEngine::ProfileScope timer(m_profiler, m_profile.verlet, m_profiling_real_tick);
-        integrateVelocityVerletFirstHalfStep(universe_state);
+        integrateVelocityVerletFirstHalfKick(universe_state);
+    }
+    // Between the kick and the move: contacts then cancel the speed gravity just added, instead of letting the move
+    // push resting debris into each other every tick
+    if (debris_contacts == DebrisContacts::Resolve)
+    {
+        handleParticleParticleCollisions(universe_state);
+        bounceOffCollisionBox(universe_state, BoxSides::BeforeCollisions);
+    }
+    {
+        DynamoEngine::ProfileScope timer(m_profiler, m_profile.verlet, m_profiling_real_tick);
+        integrateVelocityVerletDrift(universe_state);
     }
     recomputeAllForces(universe_state);
     {
@@ -354,10 +364,8 @@ void PhysicsSystem::handleCollisionEvents(UniverseState& universe_state)
     // Shatters during these passes put their fragments in m_pending_fragments, not in particles
     handleMacroMacroCollisions(universe_state);
     handleMacroParticleCollisions(universe_state);
-    // The ship before the debris pairs: debris the ship shoves into other debris is separated in this same tick, so
-    // the single debris pass covers it (until 2026-11-26 a second debris pass ran after the ship instead)
     handleShipCollisions(universe_state);
-    handleParticleParticleCollisions(universe_state);
+    // (Debris-debris contacts come later in the tick: integrateUniversePhysics)
 
     // All loops over particles are finished: now it's safe to grow the vector
     std::vector<GravitationalBody>& particles = universe_state.particles;

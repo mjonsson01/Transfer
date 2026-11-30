@@ -680,6 +680,22 @@ step = walkthrough, starting with the tracer class header.**
 - **COMMITTED + PUSHED (2026-11-27, Marco: 'push those commits'):** ec2ab84 (determinism, check scripts, profiler
   rows; verified alone in a worktree: builds, 169/169, determinism MATCH even as a Debug build) and 1057c4f (physics
   thread, sim speed readout, slider step, notes) on PhysicsDensityUpgrades.
+- **SOFT STEP, PIECE BY PIECE (2026-11-28): only 'mid-step' kept.** Marco: restitution 0.99 (no threshold: 'another
+  magic number'), move debris contacts mid-step, soft velocity overlap correction; keep code readable, SHORT comments.
+  Step 2 KEPT: integrateUniversePhysics(universe, DebrisContacts::Resolve/Skip): first half kick, debris contacts,
+  drift (VelocityVerletIntegration split into ...FirstHalfKick / ...Drift; predictions pass Skip); box re-bounce after
+  the mid-step contacts. Step 3 (pushVelocity split impulse) and warm-started accumulated impulses (bodyId,
+  remembered contacts in the body, contact list) REVERTED: worse on the scorecard (table in PHYSICS_REQUIREMENTS;
+  patches Notes/drafts/step3_push_velocity.patch, warmstart_attempt_full_tree.patch). Uncapped warm start gained 70%
+  energy in the cluster crash (replayed impact pushes make neighbors bounce off phantom speed); capped at 'stop the
+  pair' it's energy-safe but piles crush 3x harder. Old bounce formula = true restitution 2*factor-1 (0.98 at 0.99).
+  Determinism reference regenerated for step 2. 173/173. (Uncommitted.)
+- **RESTITUTION 1.0 BASELINE (2026-11-27, Marco: 'physics checks use 1.0 for a clean baseline, materials later').**
+  ELASTIC_LOSS_FACTOR 0.994 -> 1.0 (all bounce branches = perfectly elastic). Determinism reference regenerated
+  (CheckDeterminism update). Scorecard energy check now allows rounding (1 + 1e-9). New baseline 6 pass / 11 FAIL
+  (table in PHYSICS_REQUIREMENTS): piles DON'T FORM, the debris stays a gas (A 0.43 touching, 2.6 diameters/tick; B
+  4.4 ms/tick), spin passes. Energy conservation: settling needs slow contacts not to bounce (Soft Step restitution
+  threshold) -> asked Marco. (Uncommitted.)
 - **STEP 3: SCORECARD (2026-11-27).** Notes/drafts/Harnesses/scorecard_harness.cpp + run_scorecard.sh [letters]:
   scenes A wall pile 14.4k, B wall pile 50k, C '590' case, D two clusters fired together, E static-planet pile; v0
   thresholds in one block at the top; prints value / target / pass-FAIL. BASELINE (sequential solver): 3 pass, 14 FAIL;

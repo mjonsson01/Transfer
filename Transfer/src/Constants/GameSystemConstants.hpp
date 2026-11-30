@@ -41,7 +41,7 @@ constexpr int STAR_NUM = 100000;
 
 constexpr bool VIEW_DEBUG = false;
 // Whether the player's ship is in the universe when the game starts (off for now, while other systems are ironed out)
-constexpr bool RUN_GAME_WITH_PLAYER_SHIP = false;
+constexpr bool RUN_GAME_WITH_PLAYER_SHIP = true;
 
 // --- Test scene tools (TestVisual scene only: entering it applies these, leaving it removes them) ---
 // A collision box around the view when the test scene starts: bodies inside stay inside, bodies outside bounce off it

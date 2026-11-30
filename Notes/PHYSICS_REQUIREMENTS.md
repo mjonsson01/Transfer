@@ -132,7 +132,42 @@ its top, mirroring the v0 numbers above). Determinism (A1) is checked separately
 | D: two clusters fired together, empty space | momentum drift, kinetic energy never rises (A3) |
 | E: debris around a static planet, no box | spin (A2) |
 
-### Baseline (2026-11-27, today's sequential solver, Marco's Mac, one thread): 3 pass, 14 FAIL
+### Restitution 0.99 (2026-11-28, Marco: "softer than 0.994"): baseline and steps
+
+ELASTIC_LOSS_FACTOR = 0.99. Note the old bounce formula scales the whole speed change by it, so its true restitution
+is 2 x 0.99 - 1 = 0.98.
+
+| | Score | A touching / debris ms | B touching / debris ms | C touching | E spin |
+|---|---|---|---|---|---|
+| baseline (sequential solver) | 2 / 15 | 17.7 / 4.6 | 41.1 / 28.0 | 10.9 | -5.4e-2 |
+| step 2: debris contacts mid-step (KEPT) | 3 / 14 | 14.2 / 4.2 | 33.3 / 25.1 | 5.6 (pass) | -5.7e-2 |
+| step 3: + push velocity (split impulse) | 2 / 15 | 18.0 / 5.2 | 48.4 / 38.5 | 7.9 | -9.5e-3 |
+| warm start, uncapped | energy x1.7 in D (fails A3) | | | gas | |
+| warm start, capped at "stop the pair" | D passes | 42-45 / 14.5-16 | | gas (0.99) / 25 (0.98) | -5.8e-2 |
+
+Steps 3 and the warm start were reverted (patches in Notes/drafts/). Lesson: each Soft Step piece alone came out
+worse. Push velocity alone loses the sweep's immediate position updates (the next pair works from stale positions);
+warm starting alone either replays impact pushes (energy) or, capped, can't preload support and piles crush harder.
+They only work together (substeps, soft contacts, relax, warm start, impact-only restitution).
+
+### Baseline with restitution 1.0 (2026-11-27): 6 pass, 11 FAIL
+
+Marco set ELASTIC_LOSS_FACTOR to 1.0 (perfectly elastic) for a clean comparison; materials come later.
+
+| Scene | Settle | Overlap mean / worst | Touching per particle | Movement at the end | Debris / tick |
+|---|---|---|---|---|---|
+| A 14,400 | never | 33.4% / 99.1% | 0.43 | 2.64 diameters/tick | 0.74 ms |
+| B 50,400 | never | 33.3% / 100% | 1.42 | 2.59 | 4.43 ms (whole tick 5.18) |
+| C 4,800 | never | 35.4% / 99.2% | 0.10 | 8.61 | 0.15 ms |
+| D | | momentum drift 1.6e-15, energy kept exactly (both pass) | | | |
+| E | | spin -8.2e-8 deg/s (pass) | | | |
+
+What it says: with perfectly elastic bounces NO PILE FORMS: the debris stays a gas against the wall. Energy
+conservation, not a bug: a pile only comes to rest if energy leaves somewhere. At 0.994 (below) that 0.6% per bounce
+was what made piles at all. So with restitution 1.0, settling (B2) needs slow contacts not to bounce (Soft Step's
+restitution threshold), which is a decision for Marco.
+
+### Earlier baseline, restitution 0.994 (2026-11-27): 3 pass, 14 FAIL
 
 | Scene | Settle | Overlap mean / worst | Touching per particle | Movement at the end | Debris / tick |
 |---|---|---|---|---|---|
