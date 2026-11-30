@@ -8,24 +8,25 @@ constexpr float PHYSICS_TIME_STEP = 1.0f / 120.0f; // 120Hz physics update rate
 constexpr float INV_PHYSICS_TIME_STEP = 120.0f;
 // The most game time the physics thread may owe, in ticks (PhysicsThread). When ticks take longer than the game time
 // they cover, the owed time grows; beyond this it is DROPPED instead of piling up: the simulation runs slower than
-// the speed slider asks ("Current Sim Speed" next to the FPS), while the main thread keeps rendering at full frame rate.
-// The ticks themselves never change, so results don't either.
+// the speed slider asks ("Current Sim Speed" next to the FPS), while the main thread keeps rendering at full frame
+// rate. The ticks themselves never change, so results don't either.
 constexpr int MAX_PHYSICS_BACKLOG_TICKS = 8;
 // How often the debris is re-sorted by grid cell (UniformParticleGrid::sortByCell). Particles move less than a cell per
-// tick, so the order stays nearly right in between; 1 = every tick (what a GPU version would do: sorting is cheap there)
+// tick, so the order stays nearly right in between; 1 = every tick (what a GPU version would do: sorting is cheap
+// there)
 constexpr int DEBRIS_SORT_INTERVAL_TICKS = 8;
 // The debris moves in this many shorter steps per tick (planets and the ship: one step per tick). Shorter steps,
 // steadier piles; each step runs the debris collisions again, so the debris cost grows with it.
-constexpr int DEBRIS_SUBSTEPS = 2;
+constexpr int DEBRIS_SUBSTEPS = 1;
 
 // --- Trajectory prediction (planning mode) ---
 constexpr float TRAJECTORY_TRACE_SPEED = 15.0f;          // game seconds predicted per real second: how fast lines grow
 constexpr int MAX_TRACE_TICKS_PER_FRAME = 64;            // never more prediction ticks than this in one frame
 constexpr double MAX_TRACE_MILLISECONDS_PER_FRAME = 4.0; // ...nor more time: heavy scenes trace slower, not choppier
 constexpr double MAX_PREVIEW_MILLISECONDS_PER_FRAME = 4.0; // the placement preview's own share (it has no speed limit)
-constexpr int TRAJECTORY_TICKS_PER_POINT = 4;            // record a point every 4 ticks (30 points per game second)
-constexpr float TRAJECTORY_HORIZON_SECONDS = 180.0f;     // how far ahead the lines reach
-constexpr float TRAJECTORY_TIME_MARK_SECONDS = 5.0f;     // a time mark on every line every 5 game seconds
+constexpr int TRAJECTORY_TICKS_PER_POINT = 4;              // record a point every 4 ticks (30 points per game second)
+constexpr float TRAJECTORY_HORIZON_SECONDS = 180.0f;       // how far ahead the lines reach
+constexpr float TRAJECTORY_TIME_MARK_SECONDS = 5.0f;       // a time mark on every line every 5 game seconds
 
 // Grav constant, default to 1, scale other values
 constexpr double GRAVITATIONAL_CONSTANT = 1.0;

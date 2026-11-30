@@ -680,6 +680,16 @@ step = walkthrough, starting with the tracer class header.**
 - **COMMITTED + PUSHED (2026-11-27, Marco: 'push those commits'):** ec2ab84 (determinism, check scripts, profiler
   rows; verified alone in a worktree: builds, 169/169, determinism MATCH even as a Debug build) and 1057c4f (physics
   thread, sim speed readout, slider step, notes) on PhysicsDensityUpgrades.
+- **[SMOOTHING REVERTED the same night: no visible improvement even at catch-up 0.0625, and the 40 extra bytes per body cut Marco's 3x pile from ~25k to ~17k particles. Why it didn't smooth: pile jitter moves ~0.4 diameters per tick, and the rule passed movement straight through (catch-up = max(setting, diameters moved)), so the setting barely mattered. Code is back at 2db8106 + DEBRIS_SUBSTEPS = 1.]**
+- **DEBRIS DRAW SMOOTHING + SUBSTEPS BACK TO 1 (2026-11-30).** Substeps made no visible difference -> DEBRIS_SUBSTEPS = 1
+  (loop structure kept). Jitter smoothing, drawing only (determinism check unchanged): GravitationalBody drawPosition /
+  previousDrawPosition / hasDrawPosition, PhysicsSystem::updateDebrisDrawPositions at the end of advanceUniverseState
+  (catch-up share = max(DEBRIS_DRAW_CATCH_UP, diameters moved this tick, capped at 1); DEBRIS_DRAW_CATCH_UP = 0.25 in
+  GameSystemConstants.hpp), toUnifiedVertex draws particles at it. Marco flagged that drawing state shouldn't live in
+  the physics body: REWORK item (stable id + render-only publish list). Also REWORK: legibility pass of the whole
+  codebase (exact one-job function names, comments for any reader: no notes to Marco, dates or history). Blob rendering
+  (metaballs) and staggered threads on the 'To build / try' list in PHYSICS_REQUIREMENTS. Uncommitted, not yet seen
+  in game.
 - **SOFT STEP REJECTED BY EYE; DEBRIS SUBSTEPS IN A LOOP (2026-11-30, Marco).** He ran the faithful Soft Step port:
   'runs horrendously', turbulent settling, explosions look off -> reverted (patch
   Notes/drafts/softstep_faithful_port_2026-11-30.patch). RULE: his eye judges visuals; the scorecard only catches

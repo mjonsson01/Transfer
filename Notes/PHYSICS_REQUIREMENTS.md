@@ -196,6 +196,14 @@ The determinism fixes above are cheap and can go first.
 Rejected (2026-11-27): gather/Jacobi as the main solver (collapses deep piles, see CLAUDE_NOTES); GPU physics
 (breaks cross-platform determinism); adapting particle counts to the machine (changes outcomes).
 
+## To build / try
+
+- Blob rendering for dense debris ("metaballs"): draw dense groups of particles as one smooth shape instead of
+  separate discs. Hides jitter completely and gives debris a fluid / molten look (fits magma). Shader work. (Marco,
+  2026-11-30: "would love to try, but work for later".)
+- Staggered threads for the debris solver (Marco's idea, 2026-11-30): a second thread runs another pass a fixed number
+  of grid columns behind the first ("pipelined" Gauss-Seidel); deterministic if the gap is fixed.
+
 ## Open questions
 - Rotating, shaped bodies (chunky asteroids, rubble pieces) as a separate body type later. Soft Step was built for
   rigid bodies, so its contacts extend to rotation; disc debris stays as it is.
