@@ -14,6 +14,9 @@ constexpr int MAX_PHYSICS_BACKLOG_TICKS = 8;
 // How often the debris is re-sorted by grid cell (UniformParticleGrid::sortByCell). Particles move less than a cell per
 // tick, so the order stays nearly right in between; 1 = every tick (what a GPU version would do: sorting is cheap there)
 constexpr int DEBRIS_SORT_INTERVAL_TICKS = 8;
+// The debris moves in this many shorter steps per tick (planets and the ship: one step per tick). Shorter steps,
+// steadier piles; each step runs the debris collisions again, so the debris cost grows with it.
+constexpr int DEBRIS_SUBSTEPS = 2;
 
 // --- Trajectory prediction (planning mode) ---
 constexpr float TRAJECTORY_TRACE_SPEED = 15.0f;          // game seconds predicted per real second: how fast lines grow

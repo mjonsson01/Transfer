@@ -123,6 +123,8 @@ What "identical on Mac and Windows" requires of the code. All four were put in p
 
 `sh Notes/drafts/Harnesses/run_scorecard.sh [scene letters]` (scorecard_harness.cpp; the thresholds sit in one block at
 its top, mirroring the v0 numbers above). Determinism (A1) is checked separately by Scripts/*/CheckDeterminism.
+Every row shows the BASELINE next to the new value: Notes/scorecard_baseline.txt, saved 2026-11-30 from commit d59fc21
+(restitution 0.99, debris contacts mid-step: 3 pass, 14 FAIL, the "step 2" row below). `--save-baseline` replaces it.
 
 | Scene | Checks |
 |---|---|

@@ -680,6 +680,38 @@ step = walkthrough, starting with the tracer class header.**
 - **COMMITTED + PUSHED (2026-11-27, Marco: 'push those commits'):** ec2ab84 (determinism, check scripts, profiler
   rows; verified alone in a worktree: builds, 169/169, determinism MATCH even as a Debug build) and 1057c4f (physics
   thread, sim speed readout, slider step, notes) on PhysicsDensityUpgrades.
+- **SOFT STEP REJECTED BY EYE; DEBRIS SUBSTEPS IN A LOOP (2026-11-30, Marco).** He ran the faithful Soft Step port:
+  'runs horrendously', turbulent settling, explosions look off -> reverted (patch
+  Notes/drafts/softstep_faithful_port_2026-11-30.patch). RULE: his eye judges visuals; the scorecard only catches
+  regressions (it rated the worse-looking version better). My first substep version (gravity per substep, speed cap
+  at one diameter per substep) leaked through walls and spun clouds (the cap broke angular momentum: E -2 deg/s, -114
+  at 1 step) -> reverted (Notes/drafts/debris_substeps_attempt1.patch). HIS DESIGN, built: old tick structure kept;
+  integrateUniversePhysics = integrateStep(PlanetsAndShip, dt) + DEBRIS_SUBSTEPS x integrateStep(Debris, dt / N)
+  (PhysicsConstants, = 2); integrateStep = the old tick body (half kick, his pair solver + box, drift,
+  recomputeForces(group), half kick, walls, box) for one BodyGroup (All / PlanetsAndShip / Debris, in
+  VelocityVerletIntegration.hpp; the Verlet functions take a time step). Gravity split: addGravityOnPlanets
+  (planet-planet + debris pull on planets) and addGravityOnDebris (planets' pull on debris), via static gravityForce.
+  Debris previousPosition restored to the tick start after the substeps (render interpolation). At N = 1 every
+  scorecard number equals d59fc21 exactly; N = 2: 590 pile 0.99 diameters/tick (was 1.65), 8.4 touching, 2.0 ms;
+  energy safe; spin unchanged; trajectory harness exact. Speed limit NOT included (pending Marco). 173/173,
+  determinism reference regenerated. Uncommitted.
+- **FULL SOFT STEP ATTEMPT (2026-11-30): NOT kept, code back at d59fc21** (patch:
+  Notes/drafts/softstep_attempt_2026-11-30.patch). Built: RESTITUTION 0.98 (standard definition, = old 0.99 factor),
+  impact rule (closing > max(|a|) x one tick, else no bounce) in walls + all bounce branches, body ids + remembered
+  contacts, contact list, warm start, 4 substeps of soft solve / move / relax, box walls as (speculative) contacts.
+  FINDINGS: (1) floors outside the solver crush wall piles: the box clamp after the move snaps only the bottom layer
+  back; walls/ground must be contacts in the solve. (2) Box2D's restitution pass (restore e x arrival speed) INJECTS
+  energy in dense fast flows (590 scene stayed hot at ~1500 px/s, total energy rising; off -> it cools); Poisson
+  restitution (e x stopping push) injected more (D: 2.4x) but made E's spin pass (-3e-6). (3) Our integrator applies
+  gravity once per tick (KDK), Box2D per substep: its warm starting (impulse per substep) and restitution threshold
+  assume per-substep gravity, so adapting pieces keeps breaking. Partial results: E movement 3x calmer, spin 6.5x
+  lower; D energy safe with the Newton pass; C/590 hot. Proposed next (Marco's call): a faithful Box2D v3 soft-step
+  port for debris incl. per-substep velocity integration (debris gravity per substep), instead of more hybrids.
+- **BASELINE = COMMIT d59fc21 (2026-11-30, Marco committed step 2: 'performs ridiculously well, still want higher
+  density'; 'update the tests so this is our baseline').** Scorecard: baseline column + --save-baseline;
+  Notes/scorecard_baseline.txt (tracked) saved from d59fc21 (3 pass / 14 FAIL, same quality numbers as step 2).
+  Regenerated Notes/drafts/Harnesses/universe_refactor_baseline.txt and new contact_identity_baseline.txt (both
+  repeatable). Determinism reference already matched d59fc21. Next: full Soft Step as one unit, graded once.
 - **SOFT STEP, PIECE BY PIECE (2026-11-28): only 'mid-step' kept.** Marco: restitution 0.99 (no threshold: 'another
   magic number'), move debris contacts mid-step, soft velocity overlap correction; keep code readable, SHORT comments.
   Step 2 KEPT: integrateUniversePhysics(universe, DebrisContacts::Resolve/Skip): first half kick, debris contacts,

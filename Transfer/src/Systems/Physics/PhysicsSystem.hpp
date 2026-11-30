@@ -80,9 +80,13 @@ class PhysicsSystem
         Skip,
         Resolve,
     };
+    // One tick of motion: the planets and the ship in one step, then the debris in DEBRIS_SUBSTEPS shorter steps
     void integrateUniversePhysics(UniverseState& universe_state, DebrisContacts debris_contacts);
+    // One step of `time_step` for the bodies in `group`: half kick, (debris contacts), move, forces, half kick, walls
+    void integrateStep(UniverseState& universe_state, BodyGroup group, double time_step,
+                       DebrisContacts debris_contacts);
     // With reflective walls: keeps every body (and the ship) inside the world's edges, bouncing them back
-    void bounceOffWorldWalls(UniverseState& universe_state);
+    void bounceOffWorldWalls(UniverseState& universe_state, BodyGroup group);
     // How the collision box tells which side of it a body is on: where the body started this physics step
     // (previousPosition, set by the Verlet first half: right inside the integrator), or where it was before this
     // tick's collision pass (rememberCollisionBoxSides: the collision push-apart resets previousPosition)
@@ -92,7 +96,7 @@ class PhysicsSystem
         BeforeCollisions,
     };
     // With a collision box: its edges are walls, from inside and from outside
-    void bounceOffCollisionBox(UniverseState& universe_state, BoxSides sides);
+    void bounceOffCollisionBox(UniverseState& universe_state, BoxSides sides, BodyGroup group);
     // Before the collision pass: where every body is (= which side of the box it ended the last tick on)
     void rememberCollisionBoxSides(const UniverseState& universe_state);
     // Removes the most recently spawned planet or cluster that still exists, with all of its debris (plain Delete)
@@ -148,8 +152,12 @@ class PhysicsSystem
     bool hasRoomForParticles(const UniverseState& universe_state, size_t new_particle_count) const;
 
     // --- Gravity ---
-    void recomputeAllForces(UniverseState& universe_state); // Gravity calculation dispatch helper
-    void addGravityBetweenGravBodies(UniverseState& universe_state);
+    // The forces on the bodies in `group`, at their current positions
+    void recomputeForces(UniverseState& universe_state, BodyGroup group);
+    // Planet-planet gravity, and the debris's pull on the planets
+    void addGravityOnPlanets(UniverseState& universe_state);
+    // The planets' pull on the debris
+    void addGravityOnDebris(UniverseState& universe_state);
     void addGravityBetweenGravBodyPair(GravitationalBody& firstBody,
                                        GravitationalBody& secondBody); // Calculate and apply gravity between two
                                                                        // gravitational bodies
@@ -227,6 +235,10 @@ class PhysicsSystem
     int m_ticks_since_debris_sort = 0;
     // Flips every tick: the debris pair pass sweeps the list forward, then backward (handleParticleParticleCollisions)
     bool m_sweep_debris_backward = false;
+
+    // Where each particle started this tick: its steps leave previousPosition where the LAST step started, but drawing
+    // interpolates over the whole tick (integrateUniversePhysics puts it back)
+    std::vector<DynamoEngine::Vector2D> m_debris_tick_start_positions;
 
     // rememberCollisionBoxSides: every body's position before this tick's collision pass (empty without a box)
     std::vector<DynamoEngine::Vector2D> m_box_sides_macro_bodies;

@@ -3,82 +3,92 @@
 #include "Systems/Physics/VelocityVerletIntegration.hpp"
 #include "Utilities/CustomMathUtilities.hpp"
 
-void integrateVelocityVerletFirstHalfKick(UniverseState& universe_state)
-{
-    for (GravitationalBody& particle : universe_state.particles)
-    {
-        applyVelocityVerletFirstHalfKick(particle);
-    }
-    for (GravitationalBody& macro_body : universe_state.macro_bodies)
-    {
-        applyVelocityVerletFirstHalfKick(macro_body);
-    }
-}
-
-void integrateVelocityVerletDrift(UniverseState& universe_state)
-{
-    for (GravitationalBody& particle : universe_state.particles)
-    {
-        applyVelocityVerletDrift(particle);
-    }
-    for (GravitationalBody& macro_body : universe_state.macro_bodies)
-    {
-        applyVelocityVerletDrift(macro_body);
-    }
-    if (universe_state.has_ship)
-    {
-        universe_state.ship.applyVelocityVerletFirstHalfStep(); // the ship's kick and move together
-    }
-}
-
-void applyVelocityVerletFirstHalfKick(GravitationalBody& grav_body)
+void applyVelocityVerletFirstHalfKick(GravitationalBody& grav_body, double time_step)
 {
     grav_body.prevForce = grav_body.netForce;
     bool has_mass = !(firstWithinEpsilonOfSecond(grav_body.mass, 0.0));
     if (has_mass && !grav_body.isForceStatic)
     {
         DynamoEngine::Vector2D acceleration = grav_body.netForce * grav_body.invMass;
-        grav_body.velocity += acceleration * (PHYSICS_TIME_STEP / 2);
+        grav_body.velocity += acceleration * (time_step / 2.0);
     }
 }
 
-void applyVelocityVerletDrift(GravitationalBody& grav_body)
+void applyVelocityVerletDrift(GravitationalBody& grav_body, double time_step)
 {
     grav_body.previousPosition = grav_body.position;
-    grav_body.position += grav_body.velocity * PHYSICS_TIME_STEP;
+    grav_body.position += grav_body.velocity * time_step;
     grav_body.netForce = DynamoEngine::Vector2D(0.0, 0.0);
 }
 
-void applyVelocityVerletSecondHalfStep(GravitationalBody& grav_body)
+void applyVelocityVerletSecondHalfStep(GravitationalBody& grav_body, double time_step)
 {
     bool has_mass = !(firstWithinEpsilonOfSecond(grav_body.mass, 0.0));
-
-    if (!has_mass || grav_body.isForceStatic)
-    {
-        return;
-    }
-    else
+    if (has_mass && !grav_body.isForceStatic)
     {
         DynamoEngine::Vector2D acceleration = grav_body.netForce * grav_body.invMass;
-        grav_body.velocity += acceleration * (PHYSICS_TIME_STEP / 2.0); // Other half of full integrated step
+        grav_body.velocity += acceleration * (time_step / 2.0);
     }
 }
 
-void integrateVelocityVerletSecondHalfStep(UniverseState& universe_state)
+void integrateVelocityVerletFirstHalfKick(UniverseState& universe_state, BodyGroup group, double time_step)
 {
-    std::vector<GravitationalBody>& particles = universe_state.particles;
-    std::vector<GravitationalBody>& macro_bodies = universe_state.macro_bodies;
+    if (includesDebris(group))
+    {
+        for (GravitationalBody& particle : universe_state.particles)
+        {
+            applyVelocityVerletFirstHalfKick(particle, time_step);
+        }
+    }
+    if (includesPlanetsAndShip(group))
+    {
+        for (GravitationalBody& macro_body : universe_state.macro_bodies)
+        {
+            applyVelocityVerletFirstHalfKick(macro_body, time_step);
+        }
+    }
+}
 
-    for (auto& particle : particles)
+void integrateVelocityVerletDrift(UniverseState& universe_state, BodyGroup group, double time_step)
+{
+    if (includesDebris(group))
     {
-        applyVelocityVerletSecondHalfStep(particle);
+        for (GravitationalBody& particle : universe_state.particles)
+        {
+            applyVelocityVerletDrift(particle, time_step);
+        }
     }
-    for (auto& macro_body : macro_bodies)
+    if (includesPlanetsAndShip(group))
     {
-        applyVelocityVerletSecondHalfStep(macro_body);
+        for (GravitationalBody& macro_body : universe_state.macro_bodies)
+        {
+            applyVelocityVerletDrift(macro_body, time_step);
+        }
+        if (universe_state.has_ship)
+        {
+            universe_state.ship.applyVelocityVerletFirstHalfStep(); // the ship's kick and move together
+        }
     }
-    if (universe_state.has_ship)
+}
+
+void integrateVelocityVerletSecondHalfStep(UniverseState& universe_state, BodyGroup group, double time_step)
+{
+    if (includesDebris(group))
     {
-        universe_state.ship.applyVelocityVerletSecondHalfStep();
+        for (GravitationalBody& particle : universe_state.particles)
+        {
+            applyVelocityVerletSecondHalfStep(particle, time_step);
+        }
+    }
+    if (includesPlanetsAndShip(group))
+    {
+        for (GravitationalBody& macro_body : universe_state.macro_bodies)
+        {
+            applyVelocityVerletSecondHalfStep(macro_body, time_step);
+        }
+        if (universe_state.has_ship)
+        {
+            universe_state.ship.applyVelocityVerletSecondHalfStep();
+        }
     }
 }
