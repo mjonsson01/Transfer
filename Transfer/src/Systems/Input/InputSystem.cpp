@@ -19,7 +19,7 @@ void zoomAroundCursor(CameraState& camera_state, float scroll, DynamoEngine::Vec
 {
     if (!firstWithinEpsilonOfSecond(scroll, 0.0))
     {
-        DynamoEngine::Vector2D world_under_cursor = ScreenToWorldCoordinates(mouse_position, camera_state);
+        DynamoEngine::Vector2D world_under_cursor = screenToWorldCoordinates(mouse_position, camera_state);
         DynamoEngine::Vector2D star_world_under_cursor =
             mouse_position / camera_state.zoom - camera_state.twinkling_star_offset;
 
@@ -66,7 +66,7 @@ void InputSystem::processSystemInputFrame(GameState& game_state, UIState& ui_sta
             camera_state.window_height = static_cast<float>(event.window_height);
         }
     }
-    if (m_input.quitRequested())
+    if (m_input.quitRequested() || ui_state.getQuitRequested()) // the window closed, or Quit Transfer was clicked
     {
         requestShutdown(game_state);
         return;
@@ -113,12 +113,12 @@ SpawnProperties InputSystem::aimSpawn(bool is_cluster, bool with_velocity, const
     aim.with_velocity = with_velocity;
     if (with_velocity)
     {
-        aim.world_position = ScreenToWorldCoordinates(drag_start, camera_state);
+        aim.world_position = screenToWorldCoordinates(drag_start, camera_state);
         aim.world_velocity = (cursor - drag_start) / camera_state.zoom; // the drag, in world units per second
     }
     else
     {
-        aim.world_position = ScreenToWorldCoordinates(cursor, camera_state);
+        aim.world_position = screenToWorldCoordinates(cursor, camera_state);
     }
     return aim;
 }
@@ -275,14 +275,15 @@ void InputSystem::translateGameInputs(GameState& game_state, UIState& ui_state, 
         commands.toggle_trajectories = true;
     }
     // Update the visor if necessary
-    updateVisor(game_state.getCameraStateMutable());
+    updateVisor(game_state.getCameraStateMutable(), ui_state);
 }
 
-void InputSystem::updateVisor(CameraState& camera_state)
+void InputSystem::updateVisor(CameraState& camera_state, UIState& ui_state)
 {
     if (m_input.wasKeyPressed(SDL_SCANCODE_TAB))
     {
         camera_state.visor_view = nextVisorView(camera_state.visor_view);
+        ui_state.QueueSoundEffect("VisorSwitch");
     }
 }
 // --------- CLEANUP HELPER METHOD --------- //

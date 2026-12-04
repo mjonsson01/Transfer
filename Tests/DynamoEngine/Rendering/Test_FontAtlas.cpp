@@ -37,7 +37,7 @@ TEST(FontAtlas, CharactersOutsidePrintableAsciiGetEmptyMetrics)
 TEST(FontAtlas, BuildAtlasWithNoFontReturnsNull)
 {
     FontAtlas atlas;
-    EXPECT_EQ(atlas.buildAtlas(nullptr, 18.0f, 1.0f), nullptr);
+    EXPECT_EQ(atlas.buildAtlas(nullptr, 18.0f, 13.0f, 1.0f), nullptr);
 }
 
 // --------- BAKING A REAL FONT --------- //
@@ -64,7 +64,7 @@ class FontAtlasBakeTest : public ::testing::Test
     // Bakes and immediately frees the surface: these tests only look at the metrics
     static bool bake(FontAtlas& atlas, TTF_Font* font, float pixel_scale)
     {
-        SDL_Surface* surface = atlas.buildAtlas(font, 18.0f, pixel_scale);
+        SDL_Surface* surface = atlas.buildAtlas(font, 18.0f, 13.0f, pixel_scale);
         const bool baked = (surface != nullptr);
         SDL_DestroySurface(surface);
         return baked;
@@ -104,5 +104,13 @@ TEST_F(FontAtlasBakeTest, EveryGlyphFitsAtLargeScales)
     FontAtlas atlas;
     // 72-pixel text, e.g. a 4K Retina screen with the window at full size
     ASSERT_TRUE(bake(atlas, font, 4.0f));
-    EXPECT_GT(atlas.glyph('~').width, 0.0f); // '~' is baked last: if it's there, everything fit
+    EXPECT_GT(atlas.glyph('~', TextSize::Small).width, 0.0f); // the small '~' is baked last: everything fit
+}
+
+TEST_F(FontAtlasBakeTest, SmallTextIsSmallerThanRegularText)
+{
+    FontAtlas atlas;
+    ASSERT_TRUE(bake(atlas, font, 1.0f));
+    EXPECT_LT(atlas.fontHeight(TextSize::Small), atlas.fontHeight());
+    EXPECT_LT(atlas.measureTextWidth("3000 K", TextSize::Small), atlas.measureTextWidth("3000 K"));
 }

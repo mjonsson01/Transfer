@@ -80,6 +80,9 @@ class UIState
     void setResumeScene(DynamoEngine::SceneId scene) { m_resume_scene = scene; }
     bool getIsPlanning() const { return m_is_planning; }
     void setIsPlanning(bool is_planning) { m_is_planning = is_planning; }
+    // The pause menu's Quit button asks; InputSystem shuts the game down next frame
+    void requestQuit() { m_quit_requested = true; }
+    bool getQuitRequested() const { return m_quit_requested; }
 
   private:
     double m_simulation_speed = 1.0;
@@ -96,6 +99,7 @@ class UIState
     MusicMode requestedMusicMode = MusicMode::NONE;
     std::queue<std::string> pendingSoundEffects;
 
+    bool m_quit_requested = false;
     bool m_show_trajectory_time_marks = true;
     ProfilerOverlay m_profiler_overlay = ProfilerOverlay::Off;
     std::vector<std::string> m_frame_profiler_lines;

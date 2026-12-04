@@ -24,7 +24,7 @@ void mixDouble(uint64_t& checksum, double value)
     checksum = DynamoEngine::combineHash(checksum, DynamoEngine::doubleBits(value));
 }
 
-// Every body's position, velocity, mass and radius, and the ship's state, in order
+// Every body's position, velocity, mass, radius and temperature, and the ship's state, in order
 uint64_t universeChecksum(const UniverseState& universe)
 {
     uint64_t checksum = 0;
@@ -39,6 +39,7 @@ uint64_t universeChecksum(const UniverseState& universe)
             mixDouble(checksum, body.velocity.y_val);
             mixDouble(checksum, body.mass);
             mixDouble(checksum, body.radius);
+            mixDouble(checksum, body.temperature);
         }
     }
     if (universe.has_ship)
@@ -118,13 +119,26 @@ void setUpScene(int scene, PhysicsSystem& physics, UniverseState& universe, Spaw
         spawn(physics, universe, settings, false, {0.0, -600.0}, {0.0, 0.0});
         universe.ship.moveBy({-500.0, 300.0});
         break;
-    default: // 6: negative mass: a negative planet and negative debris among positive ones
+    case 6: // negative mass: a negative planet and negative debris among positive ones
         settings.radius = 120.0;
         settings.mass = 1e8;
         spawn(physics, universe, settings, false, {0.0, 0.0}, {0.0, 0.0});
         settings.radius = 40.0;
         settings.mass = -2e6;
         spawn(physics, universe, settings, false, {300.0, 0.0}, {0.0, 150.0});
+        break;
+    default: // 7: heat: a static planet, two planets with thermodynamics shattering hard (and thermo clusters)
+        settings.radius = 150.0;
+        settings.mass = 2e8;
+        settings.is_force_static = true;
+        spawn(physics, universe, settings, false, {0.0, 0.0}, {0.0, 0.0});
+        settings.is_force_static = false;
+        settings.is_shatterable = true;
+        settings.has_thermodynamics = true;
+        settings.radius = 50.0;
+        settings.mass = 2e7;
+        spawn(physics, universe, settings, false, {-500.0, 600.0}, {2500.0, 0.0});
+        spawn(physics, universe, settings, false, {500.0, 600.0}, {-2500.0, 0.0});
         break;
     }
     settings.is_force_static = false;
@@ -136,7 +150,8 @@ void clustersFor(int scene, SpawnSettings& settings, int& count_out)
 {
     settings.radius = 96.0;
     settings.mass = (scene == 6) ? -1e6 : 1e6;
-    settings.setFlag(SpawnFlag::Bounce, scene == 1 || scene == 5);
+    settings.setFlag(SpawnFlag::Bounce, scene == 1 || scene == 5 || scene == 7);
+    settings.setFlag(SpawnFlag::Thermodynamics, scene == 7);
     count_out = (scene == 4) ? 1 : 5;
 }
 
@@ -155,7 +170,7 @@ int runDeterminismCheck()
     FILE* file = std::fopen("determinism_check.txt", "w");
     printLine(file, "Transfer determinism check: these lines must be identical on every machine and build");
     uint64_t overall = 0;
-    for (int scene = 1; scene <= 6; ++scene)
+    for (int scene = 1; scene <= 7; ++scene)
     {
         GameState game_state;
         UIState ui_state;

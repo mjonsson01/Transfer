@@ -2,6 +2,30 @@
 
 #include "Systems/Audio/AudioSystem.hpp"
 
+namespace
+{
+// Each sound effect's own volume, on top of the sound effects volume, so they all sound about as loud as each other
+// (the files differ by up to ~16 dB). Measured as the loudest 100 ms of each file, K-weighted (ITU-R BS.1770, how
+// loud it sounds rather than how big the samples are), then matched to the average of the three clicks.
+// A sound that isn't listed plays at 1.0. Re-measure when a file changes.
+const std::unordered_map<std::string, float> SOUND_EFFECT_VOLUMES = {
+    {"ButtonClickMenu", 0.71f},     // -10.0 LUFS: the loudest file
+    {"ButtonClickStandard", 1.22f}, // -14.7 LUFS
+    {"VisorSwitch", 1.15f},         // -14.2 LUFS
+    {"SliderTick", 4.4f},           // -25.8 LUFS: very short, so it sounds quiet
+};
+
+float volumeOfSoundEffect(const std::string& name)
+{
+    auto it = SOUND_EFFECT_VOLUMES.find(name);
+    if (it == SOUND_EFFECT_VOLUMES.end())
+    {
+        return 1.0f;
+    }
+    return it->second;
+}
+} // namespace
+
 AudioSystem::AudioSystem()
 {
     // Initialize audio system variables if needed
@@ -313,7 +337,7 @@ void AudioSystem::playSoundEffect(const std::string& name)
         SDL_DestroyAudioStream(sfxStream);
         return;
     }
-    SDL_SetAudioStreamGain(sfxStream, masterVolume * soundEffectsVolume);
+    SDL_SetAudioStreamGain(sfxStream, masterVolume * soundEffectsVolume * volumeOfSoundEffect(name));
 
     SDL_PutAudioStreamData(sfxStream, sfx.buffer, sfx.length);
     SDL_FlushAudioStream(sfxStream);

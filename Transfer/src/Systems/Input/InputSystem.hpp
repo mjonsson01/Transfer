@@ -65,7 +65,7 @@ class InputSystem
     // moving toward the cursor. The one place this is worked out: the spawn and both previews all use it.
     SpawnProperties aimSpawn(bool is_cluster, bool with_velocity, const CameraState& camera_state) const;
 
-    void updateVisor(CameraState& camera_state); // tab cycles the visor view;
+    void updateVisor(CameraState& camera_state, UIState& ui_state); // tab cycles the visor view (with its sound)
 
   private:
     DynamoEngine::SDLInputIntake m_intake; // direct SDL events translated through the intake

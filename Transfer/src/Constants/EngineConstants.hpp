@@ -2,6 +2,9 @@
 
 #pragma once
 
+// Standard Library Imports
+#include <cstdint>
+
 // Particle budget. Spawns are budgeted for the worst case (every macro body shattering into DEFAULT_FRAGMENT_COUNT
 // particles), so physics can run in full and still never have more than this many particles.
 // See PhysicsSystem::potentialParticleCount. 100k = the sandbox maximum of the v0 parameters

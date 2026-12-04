@@ -113,12 +113,15 @@ bool UIDropdown::onMousePressed(Vector2F mouse_position)
     }
     else if (pressed_option != NO_OPTION)
     {
-        requestSound(UISound::StandardClick);
         const bool is_new_choice = (pressed_option != m_selected_option);
         m_selected_option = pressed_option;
         if (is_new_choice && m_on_option_chosen)
         {
-            m_on_option_chosen(pressed_option);
+            m_on_option_chosen(pressed_option); // the action makes the choice's own sound, so no click on top of it
+        }
+        else
+        {
+            requestSound(UISound::StandardClick);
         }
     }
     // Game never acts on the press that closed the menu (outside the press)

@@ -20,6 +20,9 @@ void SpawnSettings::setFlag(SpawnFlag flag, bool on)
     case SpawnFlag::Ghost:
         is_ghost = on;
         break;
+    case SpawnFlag::Thermodynamics:
+        has_thermodynamics = on;
+        break;
     }
     if (!on)
     {
@@ -30,6 +33,7 @@ void SpawnSettings::setFlag(SpawnFlag flag, bool on)
     switch (flag)
     {
     case SpawnFlag::Static:
+    case SpawnFlag::Thermodynamics:
         break;
     case SpawnFlag::Ghost:
         is_bounce = false;
@@ -63,6 +67,8 @@ bool SpawnSettings::flag(SpawnFlag flag) const
         return is_bounce;
     case SpawnFlag::Ghost:
         return is_ghost;
+    case SpawnFlag::Thermodynamics:
+        return has_thermodynamics;
     }
     return false;
 }

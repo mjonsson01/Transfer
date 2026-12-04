@@ -9,7 +9,8 @@
 
 // FPS target for system
 // constexpr int TARGET_FPS = 165;
-constexpr int TARGET_FPS = 60;
+// constexpr int TARGET_FPS = 60;
+constexpr int TARGET_FPS = 120;
 
 // Target frame delay in ms
 const double FRAME_DELAY_MS = 1000.0 / TARGET_FPS;
@@ -45,8 +46,10 @@ constexpr bool RUN_GAME_WITH_PLAYER_SHIP = false;
 
 // --- Test scene tools (TestVisual scene only: entering it applies these, leaving it removes them) ---
 // A collision box around the view when the test scene starts: bodies inside stay inside, bodies outside bounce off it
-constexpr double TEST_COLLISION_BOX_WIDTH = 2000.0; // world pixels
+constexpr double TEST_COLLISION_BOX_WIDTH = 2000.0; // world pixels, what the box starts at
 constexpr double TEST_COLLISION_BOX_HEIGHT = 2000.0;
+constexpr double TEST_COLLISION_BOX_MIN_SIZE = 100.0; // the box sliders' range, for width and height
+constexpr double TEST_COLLISION_BOX_MAX_SIZE = 8000.0;
 // Planets, debris and the ship bounce off the WORLD's edges (the star field's extent, red outline) instead of leaving
 // the world (WALL_RESTITUTION)
 constexpr bool REFLECTIVE_WORLD_WALLS = false;
@@ -55,8 +58,8 @@ constexpr bool REFLECTIVE_WORLD_WALLS = false;
 // FPS). Under 100 frames, the "1% low" is simply the slowest frame of the window.
 constexpr size_t PROFILER_WINDOW_FRAMES = 60;
 // Most lines the profiler overlay shows: the body counts, the ticks/frame line, a header, then one line per section
-// that ran during the window. F5 registers 14 sections, so 17 lines at most (16 while debris-debris gravity is off).
-// 18 is also the most that fits above the sliders at 1280 x 720 (see the static_assert in TransferScenes.cpp). A
+// that ran during the window. F5 registers 15 sections, so 18 lines at most (17 while debris-debris gravity is off).
+// 18 also fits above the sliders in the smallest window (see the static_assert in TransferScenes.cpp). A
 // report with more lines than this shows "(+N rows: see console)" on its last line (Game.cpp, fitToOverlay).
 constexpr size_t MAX_PROFILER_LINES = 18;
 

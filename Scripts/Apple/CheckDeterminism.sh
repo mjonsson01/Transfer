@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the game (incremental Release, into build/), runs its determinism check (TransferGame --determinism-check:
-# six fixed physics scenes, no window, ~1 s) and compares the output with the saved reference,
+# seven fixed physics scenes, no window, ~1 s) and compares the output with the saved reference,
 # Notes/determinism_check_mac.txt. Identical = the physics plays out bit for bit the same as when the reference was
 # made. On Windows, Scripts\Windows\CheckDeterminism.bat compares with the same file: that's the Mac vs Windows check.
 #   Scripts/Apple/CheckDeterminism.sh            build, run, compare with the reference
