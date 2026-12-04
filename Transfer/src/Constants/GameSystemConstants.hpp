@@ -75,6 +75,9 @@ const double MIN_ZOOM = 0.01;
 const double MAX_ZOOM = 10.0;
 
 const double STARTUP_ZOOM_VALUE = 0.35;
+// How quickly the zoom eases toward where the scroll wheel sent it: the time for it to cover ~63% of the remaining
+// way. Spreads a mouse wheel's whole-notch jumps over a few frames so they look as smooth as a trackpad.
+const double CAMERA_ZOOM_SMOOTHING_SECONDS = 0.08;
 
 const double STAR_PARALLAX_FACTOR = 0.5;
 // How fast the arrow keys pan the camera, in UI points per second (screen points at 1280 x 720; it grows with the

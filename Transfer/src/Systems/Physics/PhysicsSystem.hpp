@@ -18,7 +18,7 @@
 #include "Systems/Physics/VelocityVerletIntegration.hpp"
 
 // Standard Library Imports
-
+#include <algorithm>
 struct CollisionInfo
 {
     double distance;

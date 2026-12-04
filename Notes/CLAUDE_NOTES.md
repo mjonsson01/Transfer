@@ -153,7 +153,7 @@ stops from 3 K to 300,000 K in `temperatureColor`, matching VisorKey.cpp). Check
 - Shattering: Vogel-spiral fragments, `min(800, (0.75 R)^2)` particles of radius `0.75 R / sqrt(count)`.
 - Particle budget: MAX_LIVE_PARTICLES = 48,000, each planet reserves 800; only player spawns are checked. MAX_MACRO_BODIES = 60.
 - Heat (`Thermodynamics.cpp`): only `has_thermodynamics` bodies change temperature. Impact heat (shatters, merges, bounces),
-  conduction between touching bodies, Newton cooling to 3 K (tau = COOLING_SECONDS_PER_RADIUS 12 s per px of radius). Bounciness
+  conduction between touching bodies, Newton cooling to 3 K (tau = COOLING_SECONDS_PER_RADIUS 6 s per px of radius). Bounciness
   depends on temperature (molten soft, vapor stiff again).
 - Planning mode (P): time stops; I traces 180 s of lines for planets + ship (no collisions in the prediction); dragging a spawn shows
   a 30 s placement preview (planets + ship + the new planet, no debris).

@@ -61,7 +61,7 @@ constexpr double SPECIFIC_HEAT = 3000.0;    // J to warm 1 kg by 1 K (3x real ro
 
 // --- Losing and sharing heat ---
 // Newton cooling: a body loses ~63% of its gap to SPACE_TEMPERATURE in this many seconds per px of radius
-constexpr double COOLING_SECONDS_PER_RADIUS = 12.0;
+constexpr double COOLING_SECONDS_PER_RADIUS = 6.0;
 // Two touching bodies close this share of their temperature gap every tick (the lighter one moves more)
 constexpr double CONDUCTION_SHARE_PER_TICK = 0.0067;
 
