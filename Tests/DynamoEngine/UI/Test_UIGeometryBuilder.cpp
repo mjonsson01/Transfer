@@ -49,6 +49,21 @@ TEST_F(UIGeometryBuilderTest, RectIsSolidWithNormalizedColor)
     }
 }
 
+TEST_F(UIGeometryBuilderTest, HorizontalGradientColorsTheLeftEdgeLeftAndTheRightEdgeRight)
+{
+    builder.addHorizontalGradient(SDL_FRect{10.0f, 20.0f, 30.0f, 40.0f}, SDL_Color{255, 0, 0, 255},
+                                  SDL_Color{0, 0, 255, 255});
+
+    ASSERT_EQ(vertices.size(), 6u);
+    for (const UIVertex& vertex : vertices)
+    {
+        EXPECT_EQ(vertex.mode, static_cast<uint32_t>(UIVertexMode::Solid));
+        const bool is_left_edge = (vertex.x == 10.0f);
+        EXPECT_FLOAT_EQ(vertex.r, is_left_edge ? 1.0f : 0.0f);
+        EXPECT_FLOAT_EQ(vertex.b, is_left_edge ? 0.0f : 1.0f);
+    }
+}
+
 TEST_F(UIGeometryBuilderTest, TextIsOneTexturedQuadPerCharacter)
 {
     builder.addText("abc", Vector2F(0.0f, 0.0f));

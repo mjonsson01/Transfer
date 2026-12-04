@@ -24,7 +24,8 @@ class UIDropdown : public UIElement
 
     UIDropdown(std::string title, std::vector<std::string> option_labels); // option 0 should be default at construction
 
-    // if the option differs from the current one, the option changes, otherwise nothing changes
+    // if the option differs from the current one, the option changes, otherwise nothing changes.
+    // The action makes the new choice's sound (the dropdown clicks for everything else)
     void setOnOptionChosen(OptionChosenAction action) { m_on_option_chosen = std::move(action); }
 
     // Where the selection comes from every frame

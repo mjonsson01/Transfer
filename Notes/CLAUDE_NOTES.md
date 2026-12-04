@@ -723,6 +723,36 @@ step = walkthrough, starting with the tracer class header.**
   [BOTH REVERTED, Marco: 'we are getting carried away fixing a fluid case that is not the typical use case'. Kept:
   the thread pool, ELASTIC_RESTITUTION 0.96 (his value). Next: discuss general fluid-solver options; the target is
   planet collisions of mixed sizes/masses at much higher particle density so they look liquid.]
+- **Materials attempt abandoned (2026-12-04).** Rock/Metal/Water/Hydrogen with phases and fluid forces on top of the
+  hard-ball solver looked low fidelity next to Marco's reference (Grant Kot's Tutti Space Program, MPM-style). Kept
+  for reference as commit `61a41b8` on ParticleHydroDynamicsAttempt (plan: Notes/MATERIALS_AND_HEAT_PLAN.md there).
+- **Simple heat + visor keys (2026-12-04, branch AugmentUI from master, uncommitted).** One generic material:
+  `temperature` (K) on every body, SPAWN_TEMPERATURE 300. Code: Systems/Physics/Thermodynamics.hpp/.cpp.
+  - Spawning: "Thermodynamics" checkbox (Global row) sets `hasThermodynamics` (only those bodies change temperature);
+    "Temperature (K)" slider (0-10,000, squared track) sets the spawn temperature of planets and clusters.
+  - Heat in: shatters (SHATTER_HEAT_SHARE of 1/2 mu v_n^2, most near the impact point); merges (mass-weighted average
+    plus MERGE_HEAT_SHARE of 1/2 mu v_n^2, normal speed only: sideways speed would be spin); bounces, particles
+    included: the energy restitution loses, minus the energy of RESTING_GRAVITY_TICKS (2) ticks of gravity (a resting
+    body runs into what it rests on at one tick of gravity's speed every tick: on a 1e10, radius-300 planet that's
+    ~900 px/s, and counting it cooked piles to a steady ~4000 K); GENTLE_BOUNCE_HEAT_SHARE 0.02 of what's left under
+    HARD_BOUNCE_MIN_SPEED 400 px/s, HARD_BOUNCE_HEAT_SHARE from there. Known feedback: softer when hot means more energy
+    lost per hit, so a violent swarm can run a particle up to ~5000 K (vapor caps it). Marco tuned IMPACT 0.35 and MERGE 0.2 himself.
+  - Conduction on every touching pair with at least one thermo body (a non-thermo body keeps its temperature, like a
+    stove); Newton cooling to 3 K (tau = 24 s per px of radius). Marco slowed every reaction 3x (2026-12-04): SPECIFIC_HEAT 3000 (3x rock), COOLING_SECONDS_PER_RADIUS 24, CONDUCTION_SHARE_PER_TICK 0.0067, F5 row "Heat: cooling".
+  - Restitution by temperature, thermo or not (a non-thermo body spawned hot stays soft: Marco wants that): ELASTIC ->
+    MOLTEN_RESTITUTION 0.45 from 1000 to 3000 K, back up to ELASTIC from 10,000 to 30,000 K (vapor: "hotter should
+    not be softer everywhere"). Bounce bodies always keep full restitution.
+  - Visor: thermal-camera scale, a color every half decade from 3 K to 300,000 K, 11 stops ending at blue-white
+    (shader `temperatureColor`, must match VisorKey.cpp); mass view full color at +-1e12 (MASS_DECADES_SHOWN).
+    Scenes/VisorKey.cpp draws the key under the dropdown (small text, `TextSize::Small` 13 pt in FontAtlas), profiler
+    beside it. Tab or the dropdown queue "VisorSwitch" (a new dropdown choice plays only its action's sound).
+  - UI: sandbox drawn at 80% (`SANDBOX_UI_SCALE`), layout space at least 1600 x 900 (static_asserts check it). Pause
+    menu has Quit Transfer (UIState::requestQuit). Start menu "Collision Box" opens the test scene: its box is placed
+    once (stays put across pauses) and has Box Width / Box Height sliders; a resize squeezes the bodies inside along.
+  - Verified: default path bit-identical (MATCH against master's reference before the checksum change; benchmark
+    C30B53DD209B4B89, pair pass 17.4 ms). Temperature is in the checksum; scene 7 = thermo planets shattering and
+    thermo clusters. Scenes 1-6 have never changed; Mac reference OVERALL 7AF7A1BE6CEEDF6B. Open: Windows
+    CheckDeterminism.bat; the pair pass was not re-benchmarked after bounce heating (one compare per bounce).
 - **NEXT SESSION (Marco, 2026-11-30): at least a second physics thread, aiming for 100k particles at 1x speed.** This
   branch (PhysicsDensityUpgrades) is ONLY for density work. Candidates already on the list: staggered/pipelined
   threads (PHYSICS_REQUIREMENTS.md "To build / try") and cell coloring. Determinism across Mac/Windows still rules:

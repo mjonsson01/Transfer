@@ -6,7 +6,8 @@
 
 namespace
 {
-constexpr float UI_FONT_SIZE = 18.0f; // UI points
+constexpr float UI_FONT_SIZE = 18.0f;       // UI points
+constexpr float UI_SMALL_FONT_SIZE = 13.0f; // UI points: keys and captions (TextSize::Small)
 
 // World units per UI point, for the things drawn over the world at a fixed size on screen (the spawn velocity arrow,
 // the trajectory time marks). Their sizes are written in UI points (screen points at 1280 x 720): dividing by zoom
@@ -614,7 +615,7 @@ SDL_GPUTexture* RenderSystem::loadSpriteTexture(const std::string& asset_path)
 
 void RenderSystem::rebuildFontAtlas(float pixel_scale)
 {
-    SDL_Surface* atlas_surface = fontAtlas.buildAtlas(UIFontRegular, UI_FONT_SIZE, pixel_scale);
+    SDL_Surface* atlas_surface = fontAtlas.buildAtlas(UIFontRegular, UI_FONT_SIZE, UI_SMALL_FONT_SIZE, pixel_scale);
     if (!atlas_surface)
     {
         std::cerr << "Failed to bake font atlas" << std::endl;
@@ -739,6 +740,7 @@ void RenderSystem::appendPreviewBodies(std::vector<UnifiedBodyVertex>& vertex_da
     GravitationalBody preview_body = {};
     preview_body.mass = spawn_settings.mass;
     preview_body.radius = spawn_settings.radius;
+    preview_body.temperature = spawn_settings.temperature;
     preview_body.position = aim.world_position;
     preview_body.previousPosition = preview_body.position; // to prevent alpha interpolation artifacts
     if (aim.with_velocity)

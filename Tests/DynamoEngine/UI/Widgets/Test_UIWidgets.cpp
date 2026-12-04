@@ -402,6 +402,7 @@ TEST_F(UIDropdownTest, ChoosingADifferentOptionReportsItAndCloses)
     dropdown->onMousePressed(onOption(1));
     EXPECT_EQ(dropdown->selectedOption(), 1);
     EXPECT_EQ(options_chosen, (std::vector<int>{1}));
+    EXPECT_EQ(sounds_heard, (std::vector<UISound>{UISound::StandardClick})); // just the open: the action has its own
     EXPECT_FALSE(dropdown->isOpen());
 }
 

@@ -13,24 +13,22 @@
 
 namespace DynamoEngine
 {
-SDL_Surface* FontAtlas::buildAtlas(TTF_Font* font, float font_size, float pixel_scale)
+namespace
 {
-    if (font == nullptr || font_size <= 0.0f || pixel_scale <= 0.0f)
-    {
-        return nullptr;
-    }
+// The atlas texture's size: big enough for both text sizes up to ~100 pixels tall (e.g. 18-point text on a 4K Retina
+// screen at full size)
+constexpr int ATLAS_WIDTH = 1024;
+constexpr int ATLAS_HEIGHT = 1024;
+constexpr int PADDING = 2; // gap between glyphs so linear filtering doesn't bleed neighbors in
+} // namespace
 
-    // Render the glyphs at their real on-screen size in pixels
-    if (!TTF_SetFontSize(font, font_size * pixel_scale))
+SDL_Surface* FontAtlas::buildAtlas(TTF_Font* font, float font_size, float small_font_size, float pixel_scale)
+{
+    if (font == nullptr || font_size <= 0.0f || small_font_size <= 0.0f || pixel_scale <= 0.0f)
     {
         return nullptr;
     }
     m_pixel_scale = pixel_scale;
-
-    // Big enough for text up to ~100 pixels tall (e.g. 18-point text on a 4K Retina screen at full size)
-    constexpr int ATLAS_WIDTH = 1024;
-    constexpr int ATLAS_HEIGHT = 1024;
-    constexpr int PADDING = 2; // gap between glyphs so linear filtering doesn't bleed neighbors in
 
     SDL_Surface* atlas = SDL_CreateSurface(ATLAS_WIDTH, ATLAS_HEIGHT, SDL_PIXELFORMAT_RGBA32);
     if (atlas == nullptr)
@@ -39,12 +37,27 @@ SDL_Surface* FontAtlas::buildAtlas(TTF_Font* font, float font_size, float pixel_
     }
     SDL_FillSurfaceRect(atlas, nullptr, SDL_MapSurfaceRGBA(atlas, 255, 255, 255, 0));
 
-    // Everything is measured in pixels while baking, then divided by pixel_scale to store it in UI points
-    m_font_height = static_cast<float>(TTF_GetFontHeight(font)) / pixel_scale;
+    // The regular glyphs first, then the small ones in the space after them
+    AtlasCursor cursor;
+    if (!bakeGlyphSet(font, font_size, atlas, cursor, m_regular) ||
+        !bakeGlyphSet(font, small_font_size, atlas, cursor, m_small))
+    {
+        SDL_DestroySurface(atlas);
+        return nullptr;
+    }
+    return atlas;
+}
 
-    int cursor_x = 0;
-    int cursor_y = 0;
-    int row_height = 0;
+bool FontAtlas::bakeGlyphSet(TTF_Font* font, float font_size, SDL_Surface* atlas, AtlasCursor& cursor, GlyphSet& set)
+{
+    // Render the glyphs at their real on-screen size in pixels
+    if (!TTF_SetFontSize(font, font_size * m_pixel_scale))
+    {
+        return false;
+    }
+
+    // Everything is measured in pixels while baking, then divided by the pixel scale to store it in UI points
+    set.font_height = static_cast<float>(TTF_GetFontHeight(font)) / m_pixel_scale;
 
     for (char character = FIRST_GLYPH; character <= LAST_GLYPH; ++character)
     {
@@ -56,59 +69,58 @@ SDL_Surface* FontAtlas::buildAtlas(TTF_Font* font, float font_size, float pixel_
         }
 
         // Wrap to the next row when this glyph wouldn't fit
-        if (cursor_x + glyph_surface->w + PADDING > ATLAS_WIDTH)
+        if (cursor.x + glyph_surface->w + PADDING > ATLAS_WIDTH)
         {
-            cursor_x = 0;
-            cursor_y += row_height + PADDING;
-            row_height = 0;
+            cursor.x = 0;
+            cursor.y += cursor.row_height + PADDING;
+            cursor.row_height = 0;
         }
-        if (cursor_y + glyph_surface->h > ATLAS_HEIGHT)
+        if (cursor.y + glyph_surface->h > ATLAS_HEIGHT)
         {
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                          "FontAtlas: text too large for the atlas, glyphs from '%c' missing", character);
             SDL_DestroySurface(glyph_surface);
-            break;
+            return true; // what fit is still usable
         }
 
-        SDL_Rect destination = {cursor_x, cursor_y, glyph_surface->w, glyph_surface->h};
+        SDL_Rect destination = {cursor.x, cursor.y, glyph_surface->w, glyph_surface->h};
         SDL_BlitSurface(glyph_surface, nullptr, atlas, &destination);
 
         int advance = 0;
         TTF_GetGlyphMetrics(font, static_cast<Uint32>(character), nullptr, nullptr, nullptr, nullptr, &advance);
 
-        GlyphMetrics& metrics = m_glyphs[static_cast<std::size_t>(character - FIRST_GLYPH)];
-        metrics.u1 = static_cast<float>(cursor_x) / ATLAS_WIDTH;
-        metrics.v1 = static_cast<float>(cursor_y) / ATLAS_HEIGHT;
-        metrics.u2 = static_cast<float>(cursor_x + glyph_surface->w) / ATLAS_WIDTH;
-        metrics.v2 = static_cast<float>(cursor_y + glyph_surface->h) / ATLAS_HEIGHT;
-        metrics.width = static_cast<float>(glyph_surface->w) / pixel_scale;
-        metrics.height = static_cast<float>(glyph_surface->h) / pixel_scale;
-        metrics.advance_x = static_cast<float>(advance) / pixel_scale;
+        GlyphMetrics& metrics = set.glyphs[static_cast<std::size_t>(character - FIRST_GLYPH)];
+        metrics.u1 = static_cast<float>(cursor.x) / ATLAS_WIDTH;
+        metrics.v1 = static_cast<float>(cursor.y) / ATLAS_HEIGHT;
+        metrics.u2 = static_cast<float>(cursor.x + glyph_surface->w) / ATLAS_WIDTH;
+        metrics.v2 = static_cast<float>(cursor.y + glyph_surface->h) / ATLAS_HEIGHT;
+        metrics.width = static_cast<float>(glyph_surface->w) / m_pixel_scale;
+        metrics.height = static_cast<float>(glyph_surface->h) / m_pixel_scale;
+        metrics.advance_x = static_cast<float>(advance) / m_pixel_scale;
 
-        cursor_x += glyph_surface->w + PADDING;
-        row_height = std::max(row_height, glyph_surface->h);
+        cursor.x += glyph_surface->w + PADDING;
+        cursor.row_height = std::max(cursor.row_height, glyph_surface->h);
 
         SDL_DestroySurface(glyph_surface);
     }
-
-    return atlas;
+    return true;
 }
 
-GlyphMetrics FontAtlas::glyph(char character) const
+GlyphMetrics FontAtlas::glyph(char character, TextSize size) const
 {
     if (character < FIRST_GLYPH || character > LAST_GLYPH)
     {
         return GlyphMetrics{};
     }
-    return m_glyphs[static_cast<std::size_t>(character - FIRST_GLYPH)];
+    return glyphSet(size).glyphs[static_cast<std::size_t>(character - FIRST_GLYPH)];
 }
 
-float FontAtlas::measureTextWidth(std::string_view text) const
+float FontAtlas::measureTextWidth(std::string_view text, TextSize size) const
 {
     float width = 0.0f;
     for (char character : text)
     {
-        width += glyph(character).advance_x;
+        width += glyph(character, size).advance_x;
     }
     return width;
 }

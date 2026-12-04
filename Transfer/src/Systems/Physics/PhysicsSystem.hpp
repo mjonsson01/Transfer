@@ -111,11 +111,11 @@ class PhysicsSystem
     void handleMacroParticleCollisions(UniverseState& universe_state);
     // Debris-debris contacts: builds the grid, then resolves the pairs it finds one after another (each pair sees
     // the pushes of the pairs before it), alternating the sweep direction every tick
-    void handleParticleParticleCollisions(UniverseState& universe_state);
+    void handleParticleParticleCollisions(UniverseState& universe_state, double time_step);
     // Particle i against the candidates the grid finds for it (in reverse order when `backward`); `candidates` is
     // reused work space
     void resolveContactsOfParticle(size_t i, bool backward, UniverseState& universe_state,
-                                   std::vector<size_t>& candidates);
+                                   std::vector<size_t>& candidates, double time_step);
     // The player's ship against planets and debris: never overlapping, bouncing with SHIP_RESTITUTION
     void handleShipCollisions(UniverseState& universe_state);
     // Pushes the ship and one body apart along the contact normal, then bounces them if they're still closing.
@@ -132,19 +132,21 @@ class PhysicsSystem
     // already found (turned around if needed), so they aren't computed again
     void bounceUsingCollisionInfo(GravitationalBody& lighter, GravitationalBody& heavier,
                                   const CollisionInfo& collision_info);
-    void handleAccretion(GravitationalBodyPair& grav_body_pair);
+    // `normal_speed`: how fast the two were closing along the line between their centers
+    void handleAccretion(GravitationalBodyPair& grav_body_pair, double normal_speed);
     // TODO: Prune? currently uncalled, see updateSystemFrame
     void promoteOversizedParticles(UniverseState& universe_state);
     // Both append the new fragments to `fragments_out`. During collisions that is m_pending_fragments, never the
     // particles vector itself: the collision loops are still walking over (and holding references into) particles.
     // `random_key`: what the fragments' random speeds and sizes are hashed from (bodyRandomKey in PhysicsSystem.cpp),
-    // so the same body breaking on the same tick always breaks the same way.
+    // so the same body breaking on the same tick always breaks the same way. `heat_energy`: joules spread over the
+    // fragments, most near the impact point (thermodynamics only).
     void substituteWithParticles(GravitationalBody& original_body, std::vector<GravitationalBody>& fragments_out,
                                  uint32_t target_fragment_count, uint64_t random_key);
     void substituteWithParticlesFromImpact(GravitationalBody& original_body,
                                            std::vector<GravitationalBody>& fragments_out,
                                            uint32_t target_fragment_count, const DynamoEngine::Vector2D& impactPoint,
-                                           uint64_t random_key);
+                                           uint64_t random_key, double heat_energy);
     // Particles alive now plus fragments waiting to join them (what MAX_LIVE_PARTICLES limits)
     size_t liveParticleCount(const UniverseState& universe_state) const;
     // Live particles plus the worst case still to come: every macro body shattering into DEFAULT_FRAGMENT_COUNT
@@ -174,6 +176,9 @@ class PhysicsSystem
 
     // --- Player Physics ---
     void applyShipInputPhysics(UniverseState& universe_state, const ShipControls& ship_controls);
+    // --- Heat ---
+    // Every body with thermodynamics cools toward space by one tick
+    void coolBodies(UniverseState& universe_state);
     // --- Cleanup ---
     void cleanupGravBodies(UniverseState& universe_state);  // calls the subcleaners in succession
     void cleanupParticles(UniverseState& universe_state);   // Clears any Particles from the screen flagged
@@ -226,6 +231,7 @@ class PhysicsSystem
         int debris_debris_gravity = 0;
         int ship_gravity = 0;
         int walls_and_box = 0;
+        int heat_cooling = 0; // every body with thermodynamics cooling toward space (once per tick)
         int cleanup = 0;
         int whole_tick = 0;
     };
