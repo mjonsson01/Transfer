@@ -2,6 +2,11 @@
 
 #include "Systems/Rendering/RenderSystem.hpp"
 
+#include "Systems/Physics/FragmentLayout.hpp"
+#include "Utilities/SystemPathUtility.hpp"
+
+#include <random>
+
 #include "DynamoEngine/Constants/GlobalConstants.hpp"
 
 namespace
@@ -57,7 +62,7 @@ RenderSystem::RenderSystem(GameState& game_state)
         }
     }
     // 2. Resource/Font Setup
-    UIFontRegular = TTF_OpenFont(Utilities::GetResourcePath("Fonts/SpaceMono-Regular.ttf").c_str(), UI_FONT_SIZE);
+    m_ui_font_regular = TTF_OpenFont(Utilities::getResourcePath("Fonts/SpaceMono-Regular.ttf").c_str(), UI_FONT_SIZE);
 
     createUnifiedBodyGPUBufferAndPipeline();
     createTwinklingStarGPUBufferAndPipeline();
@@ -73,10 +78,10 @@ RenderSystem::RenderSystem(GameState& game_state)
                              game_state.getCameraState().max_display_height);
     if (m_gpu)
     {
-        SDL_GPUCommandBuffer* initCmdBuf = SDL_AcquireGPUCommandBuffer(m_gpu);
+        SDL_GPUCommandBuffer* init_cmd_buf = SDL_AcquireGPUCommandBuffer(m_gpu);
         // The star field never changes (twinkling and parallax happen in the shader), so upload it once, here
-        uploadTwinklingStarField(initCmdBuf);
-        SDL_SubmitGPUCommandBuffer(initCmdBuf);
+        uploadTwinklingStarField(init_cmd_buf);
+        SDL_SubmitGPUCommandBuffer(init_cmd_buf);
     }
 }
 // Destructor: Cleans up SDL Window
@@ -91,44 +96,44 @@ void RenderSystem::cleanUp()
     // Release GPU-specific resources
 
     // Release Unified Body Resources
-    if (unifiedBodyVertexBuffer != nullptr)
-        SDL_ReleaseGPUBuffer(m_gpu, unifiedBodyVertexBuffer);
-    if (unifiedBodyPipeline != nullptr)
-        SDL_ReleaseGPUGraphicsPipeline(m_gpu, unifiedBodyPipeline);
-    if (unifiedBodyTransferBuffer != nullptr)
-        SDL_ReleaseGPUTransferBuffer(m_gpu, unifiedBodyTransferBuffer);
+    if (m_unified_body_vertex_buffer != nullptr)
+        SDL_ReleaseGPUBuffer(m_gpu, m_unified_body_vertex_buffer);
+    if (m_unified_body_pipeline != nullptr)
+        SDL_ReleaseGPUGraphicsPipeline(m_gpu, m_unified_body_pipeline);
+    if (m_unified_body_transfer_buffer != nullptr)
+        SDL_ReleaseGPUTransferBuffer(m_gpu, m_unified_body_transfer_buffer);
 
     // Release Twinkling Star Resources
-    if (twinklingStarVertexBuffer != nullptr)
-        SDL_ReleaseGPUBuffer(m_gpu, twinklingStarVertexBuffer);
-    if (twinklingStarPipeline != nullptr)
-        SDL_ReleaseGPUGraphicsPipeline(m_gpu, twinklingStarPipeline);
-    if (twinklingStarTransferBuffer != nullptr)
-        SDL_ReleaseGPUTransferBuffer(m_gpu, twinklingStarTransferBuffer);
+    if (m_twinkling_star_vertex_buffer != nullptr)
+        SDL_ReleaseGPUBuffer(m_gpu, m_twinkling_star_vertex_buffer);
+    if (m_twinkling_star_pipeline != nullptr)
+        SDL_ReleaseGPUGraphicsPipeline(m_gpu, m_twinkling_star_pipeline);
+    if (m_twinkling_star_transfer_buffer != nullptr)
+        SDL_ReleaseGPUTransferBuffer(m_gpu, m_twinkling_star_transfer_buffer);
 
     // Release UI Resources
-    if (uiVertexBuffer != nullptr)
-        SDL_ReleaseGPUBuffer(m_gpu, uiVertexBuffer);
-    if (uiPipeline != nullptr)
-        SDL_ReleaseGPUGraphicsPipeline(m_gpu, uiPipeline);
-    if (uiTransferBuffer != nullptr)
-        SDL_ReleaseGPUTransferBuffer(m_gpu, uiTransferBuffer);
+    if (m_ui_vertex_buffer != nullptr)
+        SDL_ReleaseGPUBuffer(m_gpu, m_ui_vertex_buffer);
+    if (m_ui_pipeline != nullptr)
+        SDL_ReleaseGPUGraphicsPipeline(m_gpu, m_ui_pipeline);
+    if (m_ui_transfer_buffer != nullptr)
+        SDL_ReleaseGPUTransferBuffer(m_gpu, m_ui_transfer_buffer);
 
     // Release Velocity Vector Resources
-    if (velocityVectorVertexBuffer != nullptr)
-        SDL_ReleaseGPUBuffer(m_gpu, velocityVectorVertexBuffer);
-    if (velocityVectorPipeline != nullptr)
-        SDL_ReleaseGPUGraphicsPipeline(m_gpu, velocityVectorPipeline);
-    if (velocityVectorTransferBuffer != nullptr)
-        SDL_ReleaseGPUTransferBuffer(m_gpu, velocityVectorTransferBuffer);
+    if (m_velocity_vector_vertex_buffer != nullptr)
+        SDL_ReleaseGPUBuffer(m_gpu, m_velocity_vector_vertex_buffer);
+    if (m_velocity_vector_pipeline != nullptr)
+        SDL_ReleaseGPUGraphicsPipeline(m_gpu, m_velocity_vector_pipeline);
+    if (m_velocity_vector_transfer_buffer != nullptr)
+        SDL_ReleaseGPUTransferBuffer(m_gpu, m_velocity_vector_transfer_buffer);
 
     // Release Starship Pipeline
-    if (starshipVertexBuffer != nullptr)
-        SDL_ReleaseGPUBuffer(m_gpu, starshipVertexBuffer);
-    if (starshipPipeline != nullptr)
-        SDL_ReleaseGPUGraphicsPipeline(m_gpu, starshipPipeline);
-    if (starshipTransferBuffer != nullptr)
-        SDL_ReleaseGPUTransferBuffer(m_gpu, starshipTransferBuffer);
+    if (m_starship_vertex_buffer != nullptr)
+        SDL_ReleaseGPUBuffer(m_gpu, m_starship_vertex_buffer);
+    if (m_starship_pipeline != nullptr)
+        SDL_ReleaseGPUGraphicsPipeline(m_gpu, m_starship_pipeline);
+    if (m_starship_transfer_buffer != nullptr)
+        SDL_ReleaseGPUTransferBuffer(m_gpu, m_starship_transfer_buffer);
     if (m_starship_texture != nullptr)
         SDL_ReleaseGPUTexture(m_gpu, m_starship_texture);
     if (m_sprite_sampler != nullptr)
@@ -155,10 +160,10 @@ void RenderSystem::cleanUp()
         SDL_ReleaseGPUTransferBuffer(m_gpu, m_trajectory_frame_transfer_buffer);
 
     // Release Font Resources
-    if (fontAtlasTexture != nullptr)
-        SDL_ReleaseGPUTexture(m_gpu, fontAtlasTexture);
-    if (fontAtlasSampler != nullptr)
-        SDL_ReleaseGPUSampler(m_gpu, fontAtlasSampler);
+    if (m_font_atlas_texture != nullptr)
+        SDL_ReleaseGPUTexture(m_gpu, m_font_atlas_texture);
+    if (m_font_atlas_sampler != nullptr)
+        SDL_ReleaseGPUSampler(m_gpu, m_font_atlas_sampler);
 
     // release the window from the gpu
     if (m_gpu != nullptr && m_window != nullptr)
@@ -176,28 +181,28 @@ void RenderSystem::cleanUp()
     }
 }
 
-SDL_GPUShader* RenderSystem::LoadShader(SDL_GPUDevice* device, const char* base_file_name, uint32_t numSamplers,
-                                        uint32_t numUniformBuffers)
+SDL_GPUShader* RenderSystem::loadShader(SDL_GPUDevice* device, const char* base_file_name, uint32_t num_samplers,
+                                        uint32_t num_uniform_buffers)
 {
     size_t size;
 
 #ifdef __APPLE__
-    std::string fileName = std::string(base_file_name) + ".msl";
+    std::string file_name = std::string(base_file_name) + ".msl";
     const char* entrypoint = "main0"; // spirv-cross renames the MSL entry point away from "main"
     SDL_GPUShaderFormat format = SDL_GPU_SHADERFORMAT_MSL;
 #else
-    std::string fileName = std::string(base_file_name) + ".spv";
+    std::string file_name = std::string(base_file_name) + ".spv";
     const char* entrypoint = "main";
     SDL_GPUShaderFormat format = SDL_GPU_SHADERFORMAT_SPIRV;
 #endif
 
     // Uses SystemPathUtility to find the shader directory
-    std::string fullPath = Utilities::GetResourcePath(fileName);
-    void* code = SDL_LoadFile(fullPath.c_str(), &size);
+    std::string full_path = Utilities::getResourcePath(file_name);
+    void* code = SDL_LoadFile(full_path.c_str(), &size);
 
     if (!code)
     {
-        std::cerr << "Failed to load shader file: " << fileName << std::endl;
+        std::cerr << "Failed to load shader file: " << file_name << std::endl;
         return nullptr;
     }
 
@@ -205,11 +210,11 @@ SDL_GPUShader* RenderSystem::LoadShader(SDL_GPUDevice* device, const char* base_
                                     .code = (const uint8_t*)code,
                                     .entrypoint = entrypoint,
                                     .format = format,
-                                    .stage = (fileName.find("vert") != std::string::npos)
+                                    .stage = (file_name.find("vert") != std::string::npos)
                                                  ? SDL_GPU_SHADERSTAGE_VERTEX
                                                  : SDL_GPU_SHADERSTAGE_FRAGMENT,
-                                    .num_samplers = numSamplers,
-                                    .num_uniform_buffers = numUniformBuffers};
+                                    .num_samplers = num_samplers,
+                                    .num_uniform_buffers = num_uniform_buffers};
 
     SDL_GPUShader* shader = SDL_CreateGPUShader(device, &info);
     SDL_free(code);
@@ -224,7 +229,7 @@ void RenderSystem::renderFullFrame(GameState& game_state, UIState& ui_state, con
     // Re-bake the text whenever the UI scale or the display's pixel density changes (m_window resized, or moved to a
     // screen with a different density), so text is always drawn at exactly one atlas pixel per screen pixel
     const float pixel_scale = scene.ui().uiScale() * SDL_GetWindowPixelDensity(m_window);
-    if (fontAtlasTexture == nullptr || pixel_scale != fontAtlas.pixelScale())
+    if (m_font_atlas_texture == nullptr || pixel_scale != m_font_atlas.pixelScale())
     {
         rebuildFontAtlas(pixel_scale);
     }
@@ -244,18 +249,18 @@ void RenderSystem::renderFullFrame(GameState& game_state, UIState& ui_state, con
     }
     uploadUIVertices(scene.ui(), cmdbuf);
     // Acquire the display target
-    SDL_GPUTexture* swapchainTexture = nullptr;
+    SDL_GPUTexture* swapchain_texture = nullptr;
     Uint32 w = 0, h = 0;
-    if (!SDL_AcquireGPUSwapchainTexture(cmdbuf, m_window, &swapchainTexture, &w, &h))
+    if (!SDL_AcquireGPUSwapchainTexture(cmdbuf, m_window, &swapchain_texture, &w, &h))
     {
         SDL_SubmitGPUCommandBuffer(cmdbuf);
         return;
     }
 
-    if (swapchainTexture)
+    if (swapchain_texture)
     {
         SDL_GPUColorTargetInfo color_info = {};
-        color_info.texture = swapchainTexture;
+        color_info.texture = swapchain_texture;
         color_info.clear_color = {0.0f, 0.0f, 0.0f, 1.0f};
         color_info.load_op = SDL_GPU_LOADOP_CLEAR;
         color_info.store_op = SDL_GPU_STOREOP_STORE;
@@ -348,56 +353,56 @@ void RenderSystem::uploadUnifiedBodies(GameState& game_state, UIState& ui_state,
     // Copy pass
     if (!m_unified_body_vertices.empty())
     {
-        void* map = SDL_MapGPUTransferBuffer(m_gpu, unifiedBodyTransferBuffer, true);
+        void* map = SDL_MapGPUTransferBuffer(m_gpu, m_unified_body_transfer_buffer, true);
         SDL_memcpy(map, m_unified_body_vertices.data(), m_unified_body_vertices.size() * sizeof(UnifiedBodyVertex));
-        SDL_UnmapGPUTransferBuffer(m_gpu, unifiedBodyTransferBuffer);
+        SDL_UnmapGPUTransferBuffer(m_gpu, m_unified_body_transfer_buffer);
 
-        SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(cmdbuf);
+        SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(cmdbuf);
 
-        SDL_GPUTransferBufferLocation src = {.transfer_buffer = unifiedBodyTransferBuffer, .offset = 0};
-        SDL_GPUBufferRegion dst = {.buffer = unifiedBodyVertexBuffer,
+        SDL_GPUTransferBufferLocation src = {.transfer_buffer = m_unified_body_transfer_buffer, .offset = 0};
+        SDL_GPUBufferRegion dst = {.buffer = m_unified_body_vertex_buffer,
                                    .offset = 0,
                                    .size = (uint32_t)(m_unified_body_vertices.size() * sizeof(UnifiedBodyVertex))};
 
-        SDL_UploadToGPUBuffer(copyPass, &src, &dst, true);
-        SDL_EndGPUCopyPass(copyPass);
+        SDL_UploadToGPUBuffer(copy_pass, &src, &dst, true);
+        SDL_EndGPUCopyPass(copy_pass);
     }
 }
 
 void RenderSystem::uploadStarship(GameState& game_state, UIState& ui_state, SDL_GPUCommandBuffer* cmdbuf)
 {
-    starshipVertices.clear();
-    starshipVertices.reserve(MAX_STARSHIP_VERTICES);
+    m_starship_vertices.clear();
+    m_starship_vertices.reserve(MAX_STARSHIP_VERTICES);
     if (!game_state.getUniverseState().has_ship)
     {
         return; // no ship in this universe: nothing to draw (renderStarship skips an empty list)
     }
 
-    game_state.getUniverseStateMutable().ship.buildGeometry(starshipVertices);
+    game_state.getUniverseStateMutable().ship.buildGeometry(m_starship_vertices);
 
-    // Never copy more than the buffer holds; renderStarship draws starshipVertices.size(), so it stays in sync
-    if (starshipVertices.size() > MAX_STARSHIP_VERTICES)
+    // Never copy more than the buffer holds; renderStarship draws m_starship_vertices.size(), so it stays in sync
+    if (m_starship_vertices.size() > MAX_STARSHIP_VERTICES)
     {
-        printf("Too many starship vertices %zu > %u\n", starshipVertices.size(), MAX_STARSHIP_VERTICES);
-        starshipVertices.resize(MAX_STARSHIP_VERTICES);
+        printf("Too many starship vertices %zu > %u\n", m_starship_vertices.size(), MAX_STARSHIP_VERTICES);
+        m_starship_vertices.resize(MAX_STARSHIP_VERTICES);
     }
-    if (starshipVertices.empty())
+    if (m_starship_vertices.empty())
     {
         printf("No starship vertices received");
     }
-    if (!starshipVertices.empty())
+    if (!m_starship_vertices.empty())
     {
-        void* map = SDL_MapGPUTransferBuffer(m_gpu, starshipTransferBuffer, true);
-        SDL_memcpy(map, starshipVertices.data(), starshipVertices.size() * sizeof(StarshipVertex));
-        SDL_UnmapGPUTransferBuffer(m_gpu, starshipTransferBuffer);
-        SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(cmdbuf);
-        SDL_GPUTransferBufferLocation src = {.transfer_buffer = starshipTransferBuffer, .offset = 0};
-        SDL_GPUBufferRegion dst = {.buffer = starshipVertexBuffer,
+        void* map = SDL_MapGPUTransferBuffer(m_gpu, m_starship_transfer_buffer, true);
+        SDL_memcpy(map, m_starship_vertices.data(), m_starship_vertices.size() * sizeof(StarshipVertex));
+        SDL_UnmapGPUTransferBuffer(m_gpu, m_starship_transfer_buffer);
+        SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(cmdbuf);
+        SDL_GPUTransferBufferLocation src = {.transfer_buffer = m_starship_transfer_buffer, .offset = 0};
+        SDL_GPUBufferRegion dst = {.buffer = m_starship_vertex_buffer,
                                    .offset = 0,
-                                   .size = (uint32_t)(starshipVertices.size() * sizeof(StarshipVertex))};
+                                   .size = (uint32_t)(m_starship_vertices.size() * sizeof(StarshipVertex))};
 
-        SDL_UploadToGPUBuffer(copyPass, &src, &dst, true);
-        SDL_EndGPUCopyPass(copyPass);
+        SDL_UploadToGPUBuffer(copy_pass, &src, &dst, true);
+        SDL_EndGPUCopyPass(copy_pass);
     }
 }
 
@@ -408,12 +413,12 @@ void RenderSystem::renderBodies(GameState& game_state, UIState& ui_state, SDL_GP
     uint32_t instance_count = (uint32_t)m_unified_body_vertices.size();
     if (instance_count > 0)
     {
-        SDL_BindGPUGraphicsPipeline(pass, unifiedBodyPipeline);
+        SDL_BindGPUGraphicsPipeline(pass, m_unified_body_pipeline);
         CameraConstants camera_constants =
             buildCameraConstants(game_state.getCameraState(), game_state.getCameraState().offset);
         SDL_PushGPUVertexUniformData(cmdbuf, 0, &camera_constants, sizeof(camera_constants));
 
-        SDL_GPUBufferBinding vbo = {.buffer = unifiedBodyVertexBuffer, .offset = 0};
+        SDL_GPUBufferBinding vbo = {.buffer = m_unified_body_vertex_buffer, .offset = 0};
         SDL_BindGPUVertexBuffers(pass, 0, &vbo, 1);
 
         SDL_DrawGPUPrimitives(pass,
@@ -427,24 +432,24 @@ void RenderSystem::renderStarship(GameState& game_state, SDL_GPURenderPass* pass
                                   const CameraState& camera_state)
 {
     // No sprite (loadSpriteTexture already logged why at startup) or nothing to draw: skip the ship
-    if (m_starship_texture == nullptr || starshipVertices.empty())
+    if (m_starship_texture == nullptr || m_starship_vertices.empty())
     {
         return;
     }
-    SDL_BindGPUGraphicsPipeline(pass, starshipPipeline);
+    SDL_BindGPUGraphicsPipeline(pass, m_starship_pipeline);
     CameraConstants camera_constants =
         buildCameraConstants(game_state.getCameraState(), game_state.getCameraState().offset);
     SDL_PushGPUVertexUniformData(cmdbuf, 0, &camera_constants, sizeof(camera_constants));
 
-    SDL_GPUBufferBinding vbo = {.buffer = starshipVertexBuffer, .offset = 0};
+    SDL_GPUBufferBinding vbo = {.buffer = m_starship_vertex_buffer, .offset = 0};
     SDL_BindGPUVertexBuffers(pass, 0, &vbo, 1);
 
     SDL_GPUTextureSamplerBinding sprite_binding = {.texture = m_starship_texture, .sampler = m_sprite_sampler};
     SDL_BindGPUFragmentSamplers(pass, 0, &sprite_binding, 1);
 
     SDL_DrawGPUPrimitives(pass,
-                          (uint32_t)starshipVertices.size(), // vertices per quad
-                          1,                                 // instances
+                          (uint32_t)m_starship_vertices.size(), // vertices per quad
+                          1,                                    // instances
                           0, 0);
 }
 
@@ -453,13 +458,13 @@ void RenderSystem::createUIGPUBufferAndPipeline()
     SDL_GPUBufferCreateInfo vb_info = {.usage = SDL_GPU_BUFFERUSAGE_VERTEX,
                                        .size = MAX_UI_VERTICES * sizeof(DynamoEngine::UIVertex)};
 
-    uiVertexBuffer = SDL_CreateGPUBuffer(m_gpu, &vb_info);
+    m_ui_vertex_buffer = SDL_CreateGPUBuffer(m_gpu, &vb_info);
     SDL_GPUTransferBufferCreateInfo tb_info = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
                                                .size = MAX_UI_VERTICES * sizeof(DynamoEngine::UIVertex)};
-    uiTransferBuffer = SDL_CreateGPUTransferBuffer(m_gpu, &tb_info);
+    m_ui_transfer_buffer = SDL_CreateGPUTransferBuffer(m_gpu, &tb_info);
 
-    SDL_GPUShader* vert_shader = LoadShader(m_gpu, "Shaders/UIElement.vert", 0, 1);
-    SDL_GPUShader* frag_shader = LoadShader(m_gpu, "Shaders/UIElement.frag", 1, 0);
+    SDL_GPUShader* vert_shader = loadShader(m_gpu, "Shaders/UIElement.vert", 0, 1);
+    SDL_GPUShader* frag_shader = loadShader(m_gpu, "Shaders/UIElement.frag", 1, 0);
 
     SDL_GPUVertexAttribute attrs[6];
     attrs[0] = {.location = 0,
@@ -507,7 +512,7 @@ void RenderSystem::createUIGPUBufferAndPipeline()
     pipeline_info.vertex_input_state.vertex_buffer_descriptions = &vbo_desc;
     pipeline_info.vertex_input_state.num_vertex_buffers = 1;
 
-    uiPipeline = SDL_CreateGPUGraphicsPipeline(m_gpu, &pipeline_info);
+    m_ui_pipeline = SDL_CreateGPUGraphicsPipeline(m_gpu, &pipeline_info);
     SDL_ReleaseGPUShader(m_gpu, vert_shader);
     SDL_ReleaseGPUShader(m_gpu, frag_shader);
 }
@@ -518,7 +523,7 @@ void RenderSystem::createFontAtlasSampler()
                                              .mag_filter = SDL_GPU_FILTER_LINEAR,
                                              .address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
                                              .address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE};
-    fontAtlasSampler = SDL_CreateGPUSampler(m_gpu, &sampler_info);
+    m_font_atlas_sampler = SDL_CreateGPUSampler(m_gpu, &sampler_info);
 }
 
 void RenderSystem::createSpriteSampler()
@@ -537,7 +542,7 @@ void RenderSystem::createSpriteSampler()
 SDL_GPUTexture* RenderSystem::loadSpriteTexture(const std::string& asset_path)
 {
     // 1. Load the PNG into a CPU-side image
-    SDL_Surface* loaded = SDL_LoadPNG(Utilities::GetResourcePath(asset_path).c_str());
+    SDL_Surface* loaded = SDL_LoadPNG(Utilities::getResourcePath(asset_path).c_str());
     if (loaded == nullptr)
     {
         std::cerr << "Couldn't load sprite '" << asset_path << "': " << SDL_GetError() << std::endl;
@@ -615,7 +620,8 @@ SDL_GPUTexture* RenderSystem::loadSpriteTexture(const std::string& asset_path)
 
 void RenderSystem::rebuildFontAtlas(float pixel_scale)
 {
-    SDL_Surface* atlas_surface = fontAtlas.buildAtlas(UIFontRegular, UI_FONT_SIZE, UI_SMALL_FONT_SIZE, pixel_scale);
+    SDL_Surface* atlas_surface =
+        m_font_atlas.buildAtlas(m_ui_font_regular, UI_FONT_SIZE, UI_SMALL_FONT_SIZE, pixel_scale);
     if (!atlas_surface)
     {
         std::cerr << "Failed to bake font atlas" << std::endl;
@@ -623,9 +629,9 @@ void RenderSystem::rebuildFontAtlas(float pixel_scale)
     }
 
     // A frame still on the GPU may be using the old texture; SDL_GPU only frees it once that frame is done
-    if (fontAtlasTexture != nullptr)
+    if (m_font_atlas_texture != nullptr)
     {
-        SDL_ReleaseGPUTexture(m_gpu, fontAtlasTexture);
+        SDL_ReleaseGPUTexture(m_gpu, m_font_atlas_texture);
     }
 
     SDL_GPUTextureCreateInfo tex_info = {.type = SDL_GPU_TEXTURETYPE_2D,
@@ -635,30 +641,30 @@ void RenderSystem::rebuildFontAtlas(float pixel_scale)
                                          .height = (Uint32)atlas_surface->h,
                                          .layer_count_or_depth = 1,
                                          .num_levels = 1};
-    fontAtlasTexture = SDL_CreateGPUTexture(m_gpu, &tex_info);
+    m_font_atlas_texture = SDL_CreateGPUTexture(m_gpu, &tex_info);
 
-    Uint32 pixelDataSize = (Uint32)(atlas_surface->w * atlas_surface->h * 4);
-    SDL_GPUTransferBufferCreateInfo tb_info = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = pixelDataSize};
-    SDL_GPUTransferBuffer* atlasTransferBuffer = SDL_CreateGPUTransferBuffer(m_gpu, &tb_info);
+    Uint32 pixel_data_size = (Uint32)(atlas_surface->w * atlas_surface->h * 4);
+    SDL_GPUTransferBufferCreateInfo tb_info = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = pixel_data_size};
+    SDL_GPUTransferBuffer* atlas_transfer_buffer = SDL_CreateGPUTransferBuffer(m_gpu, &tb_info);
 
     // Copy row by row in case the surface pitch isn't tightly packed.
-    Uint8* dst = (Uint8*)SDL_MapGPUTransferBuffer(m_gpu, atlasTransferBuffer, false);
+    Uint8* dst = (Uint8*)SDL_MapGPUTransferBuffer(m_gpu, atlas_transfer_buffer, false);
     Uint8* src = (Uint8*)atlas_surface->pixels;
-    Uint32 rowBytes = (Uint32)atlas_surface->w * 4;
+    Uint32 row_bytes = (Uint32)atlas_surface->w * 4;
     for (int row = 0; row < atlas_surface->h; row++)
     {
-        SDL_memcpy(dst + row * rowBytes, src + row * atlas_surface->pitch, rowBytes);
+        SDL_memcpy(dst + row * row_bytes, src + row * atlas_surface->pitch, row_bytes);
     }
-    SDL_UnmapGPUTransferBuffer(m_gpu, atlasTransferBuffer);
+    SDL_UnmapGPUTransferBuffer(m_gpu, atlas_transfer_buffer);
 
     SDL_GPUCommandBuffer* cmdbuf = SDL_AcquireGPUCommandBuffer(m_gpu);
-    SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(cmdbuf);
+    SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(cmdbuf);
 
-    SDL_GPUTextureTransferInfo src_info = {.transfer_buffer = atlasTransferBuffer,
+    SDL_GPUTextureTransferInfo src_info = {.transfer_buffer = atlas_transfer_buffer,
                                            .offset = 0,
                                            .pixels_per_row = (Uint32)atlas_surface->w,
                                            .rows_per_layer = (Uint32)atlas_surface->h};
-    SDL_GPUTextureRegion dst_region = {.texture = fontAtlasTexture,
+    SDL_GPUTextureRegion dst_region = {.texture = m_font_atlas_texture,
                                        .mip_level = 0,
                                        .layer = 0,
                                        .x = 0,
@@ -667,19 +673,19 @@ void RenderSystem::rebuildFontAtlas(float pixel_scale)
                                        .w = (Uint32)atlas_surface->w,
                                        .h = (Uint32)atlas_surface->h,
                                        .d = 1};
-    SDL_UploadToGPUTexture(copyPass, &src_info, &dst_region, false);
+    SDL_UploadToGPUTexture(copy_pass, &src_info, &dst_region, false);
 
-    SDL_EndGPUCopyPass(copyPass);
+    SDL_EndGPUCopyPass(copy_pass);
     SDL_SubmitGPUCommandBuffer(cmdbuf);
 
-    SDL_ReleaseGPUTransferBuffer(m_gpu, atlasTransferBuffer);
+    SDL_ReleaseGPUTransferBuffer(m_gpu, atlas_transfer_buffer);
     SDL_DestroySurface(atlas_surface);
 }
 
 void RenderSystem::uploadUIVertices(const DynamoEngine::UIRoot& ui, SDL_GPUCommandBuffer* cmdbuf)
 {
     m_ui_vertices.clear();
-    DynamoEngine::UIGeometryBuilder builder(m_ui_vertices, fontAtlas); // one builder for this frame
+    DynamoEngine::UIGeometryBuilder builder(m_ui_vertices, m_font_atlas); // one builder for this frame
 
     // Every visible element of the scene's UI, back to front
     ui.drawElements(builder);
@@ -694,17 +700,17 @@ void RenderSystem::uploadUIVertices(const DynamoEngine::UIRoot& ui, SDL_GPUComma
     if (m_ui_vertices.empty())
         return;
 
-    void* map = SDL_MapGPUTransferBuffer(m_gpu, uiTransferBuffer, true);
+    void* map = SDL_MapGPUTransferBuffer(m_gpu, m_ui_transfer_buffer, true);
     SDL_memcpy(map, m_ui_vertices.data(), m_ui_vertices.size() * sizeof(DynamoEngine::UIVertex));
-    SDL_UnmapGPUTransferBuffer(m_gpu, uiTransferBuffer);
+    SDL_UnmapGPUTransferBuffer(m_gpu, m_ui_transfer_buffer);
 
-    SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(cmdbuf);
-    SDL_GPUTransferBufferLocation src = {.transfer_buffer = uiTransferBuffer, .offset = 0};
-    SDL_GPUBufferRegion dst = {.buffer = uiVertexBuffer,
+    SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(cmdbuf);
+    SDL_GPUTransferBufferLocation src = {.transfer_buffer = m_ui_transfer_buffer, .offset = 0};
+    SDL_GPUBufferRegion dst = {.buffer = m_ui_vertex_buffer,
                                .offset = 0,
                                .size = (uint32_t)(m_ui_vertices.size() * sizeof(DynamoEngine::UIVertex))};
-    SDL_UploadToGPUBuffer(copyPass, &src, &dst, true);
-    SDL_EndGPUCopyPass(copyPass);
+    SDL_UploadToGPUBuffer(copy_pass, &src, &dst, true);
+    SDL_EndGPUCopyPass(copy_pass);
 }
 
 void RenderSystem::renderUIElements(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmdbuf,
@@ -712,23 +718,23 @@ void RenderSystem::renderUIElements(SDL_GPURenderPass* pass, SDL_GPUCommandBuffe
 {
     if (m_ui_vertices.empty())
         return;
-    SDL_BindGPUGraphicsPipeline(pass, uiPipeline);
+    SDL_BindGPUGraphicsPipeline(pass, m_ui_pipeline);
 
     // The UI is built in UI space (m_window size / UI scale); the shader stretches that space over the whole m_window
     const DynamoEngine::Vector2F ui_space_size = ui.uiSpaceSize();
     float ui_space[2] = {ui_space_size.x_val, ui_space_size.y_val};
     SDL_PushGPUVertexUniformData(cmdbuf, 0, ui_space, sizeof(ui_space));
 
-    SDL_GPUBufferBinding vbo = {.buffer = uiVertexBuffer, .offset = 0};
+    SDL_GPUBufferBinding vbo = {.buffer = m_ui_vertex_buffer, .offset = 0};
     SDL_BindGPUVertexBuffers(pass, 0, &vbo, 1);
-    SDL_GPUTextureSamplerBinding texBinding = {.texture = fontAtlasTexture, .sampler = fontAtlasSampler};
-    SDL_BindGPUFragmentSamplers(pass, 0, &texBinding, 1);
+    SDL_GPUTextureSamplerBinding tex_binding = {.texture = m_font_atlas_texture, .sampler = m_font_atlas_sampler};
+    SDL_BindGPUFragmentSamplers(pass, 0, &tex_binding, 1);
     SDL_DrawGPUPrimitives(pass, (uint32_t)m_ui_vertices.size(), 1, 0, 0);
 }
 void RenderSystem::appendPreviewBodies(std::vector<UnifiedBodyVertex>& vertex_data, const PlayerInput& player_input,
                                        const SpawnSettings& spawn_settings, double world_units_per_point)
 {
-    velocityVectorVertices.clear();
+    m_velocity_vector_vertices.clear();
     if (!player_input.is_aiming_spawn)
     {
         return;
@@ -742,7 +748,7 @@ void RenderSystem::appendPreviewBodies(std::vector<UnifiedBodyVertex>& vertex_da
     preview_body.radius = spawn_settings.radius;
     preview_body.temperature = spawn_settings.temperature;
     preview_body.position = aim.world_position;
-    preview_body.previousPosition = preview_body.position; // to prevent alpha interpolation artifacts
+    preview_body.previous_position = preview_body.position; // to prevent alpha interpolation artifacts
     if (aim.with_velocity)
     {
         buildVelocityVectorGeometry(aim.world_position, aim.world_position + aim.world_velocity, world_units_per_point);
@@ -750,7 +756,7 @@ void RenderSystem::appendPreviewBodies(std::vector<UnifiedBodyVertex>& vertex_da
 
     if (!aim.is_cluster)
     {
-        preview_body.isPreview = true;
+        preview_body.is_preview = true;
         vertex_data.push_back(preview_body.toUnifiedVertex());
         return;
     }
@@ -760,7 +766,7 @@ void RenderSystem::appendPreviewBodies(std::vector<UnifiedBodyVertex>& vertex_da
     layOutAndPopulateFragments(preview_body, DEFAULT_FRAGMENT_COUNT, preview_particles);
     for (GravitationalBody& particle : preview_particles)
     {
-        particle.isPreview = true;
+        particle.is_preview = true;
         vertex_data.push_back(particle.toUnifiedVertex());
     }
 }
@@ -769,14 +775,14 @@ CameraConstants RenderSystem::buildCameraConstants(const CameraState& camera_sta
                                                    const DynamoEngine::Vector2D& offset)
 {
     CameraConstants camera_constants = {};
-    camera_constants.screenWidth = camera_state.window_width;
-    camera_constants.screenHeight = camera_state.window_height;
+    camera_constants.screen_width = camera_state.window_width;
+    camera_constants.screen_height = camera_state.window_height;
     camera_constants.zoom = (float)camera_state.zoom;
-    camera_constants.offsetX = (float)offset.x_val;
-    camera_constants.offsetY = (float)offset.y_val;
-    camera_constants.viewMode = static_cast<uint32_t>(camera_state.visor_view);
+    camera_constants.offset_x = (float)offset.x_val;
+    camera_constants.offset_y = (float)offset.y_val;
+    camera_constants.view_mode = static_cast<uint32_t>(camera_state.visor_view);
     camera_constants.rendering_alpha = camera_state.render_alpha;
-    camera_constants._padding1 = 0.0f;
+    camera_constants.padding1 = 0.0f;
     return camera_constants;
 }
 // Smooth interpolation color lookup function
@@ -787,17 +793,17 @@ SDL_Color RenderSystem::getColorForProperty(const GravitationalBody& body)
 // NEED TO OPTIMIZE OUT CONSTANT ACCESS
 {
     // 1. The "Event Horizon" (Beyond Max Mass)
-    double absMass = std::abs(body.mass);
+    double abs_mass = std::abs(body.mass);
     // std::cout << "body.mass: " << body.mass << std::endl;
 
-    if (absMass > MAX_MASS)
+    if (abs_mass > MAX_MASS)
         return SDL_Color{0, 0, 0, 255};
 
     // 2. The Scaling Factor
     // Power of 0.1 stretches the scale so 10^3 and 10^12 actually look different.
     static const double exponent = 0.1;
-    static const double maxScaled = std::pow(MAX_MASS, exponent);
-    double t = std::pow(absMass, exponent) / maxScaled;
+    static const double max_scaled = std::pow(MAX_MASS, exponent);
+    double t = std::pow(abs_mass, exponent) / max_scaled;
     t = std::clamp(t, 0.0, 1.0);
 
     Uint8 r = 0, g = 0, b = 0;
@@ -815,31 +821,31 @@ SDL_Color RenderSystem::getColorForProperty(const GravitationalBody& body)
         b = static_cast<Uint8>(100 + (155 * t));
     }
 
-    Uint8 opacity = (body.isMacroGhost || !body.isCollidable) ? 175 : 255;
+    Uint8 opacity = (body.is_macro_ghost || !body.is_collidable) ? 175 : 255;
     return SDL_Color{r, g, b, opacity};
 }
 bool RenderSystem::createUnifiedBodyBuffers(uint32_t capacity)
 {
     // SDL frees these once the GPU has finished with them, so releasing while last frame's draw may still be
     // running is safe. The contents don't need copying: every frame uploads all bodies from scratch anyway.
-    if (unifiedBodyVertexBuffer != nullptr)
+    if (m_unified_body_vertex_buffer != nullptr)
     {
-        SDL_ReleaseGPUBuffer(m_gpu, unifiedBodyVertexBuffer);
+        SDL_ReleaseGPUBuffer(m_gpu, m_unified_body_vertex_buffer);
     }
-    if (unifiedBodyTransferBuffer != nullptr)
+    if (m_unified_body_transfer_buffer != nullptr)
     {
-        SDL_ReleaseGPUTransferBuffer(m_gpu, unifiedBodyTransferBuffer);
+        SDL_ReleaseGPUTransferBuffer(m_gpu, m_unified_body_transfer_buffer);
     }
 
     const uint32_t size_in_bytes = capacity * (uint32_t)sizeof(UnifiedBodyVertex);
 
     SDL_GPUBufferCreateInfo vb_info = {.usage = SDL_GPU_BUFFERUSAGE_VERTEX, .size = size_in_bytes};
-    unifiedBodyVertexBuffer = SDL_CreateGPUBuffer(m_gpu, &vb_info);
+    m_unified_body_vertex_buffer = SDL_CreateGPUBuffer(m_gpu, &vb_info);
 
     SDL_GPUTransferBufferCreateInfo tb_info = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = size_in_bytes};
-    unifiedBodyTransferBuffer = SDL_CreateGPUTransferBuffer(m_gpu, &tb_info);
+    m_unified_body_transfer_buffer = SDL_CreateGPUTransferBuffer(m_gpu, &tb_info);
 
-    if (unifiedBodyVertexBuffer == nullptr || unifiedBodyTransferBuffer == nullptr)
+    if (m_unified_body_vertex_buffer == nullptr || m_unified_body_transfer_buffer == nullptr)
     {
         printf("Couldn't create body buffers for %u bodies: %s\n", capacity, SDL_GetError());
         m_unified_body_capacity = 0; // so the next frame tries again
@@ -855,8 +861,8 @@ void RenderSystem::createUnifiedBodyGPUBufferAndPipeline()
     // Reserved at full size up front, so normal play never reallocates
     createUnifiedBodyBuffers(INITIAL_UNIFIED_BODY_CAPACITY);
 
-    SDL_GPUShader* vert_shader = LoadShader(m_gpu, "Shaders/UnifiedGravBody.vert", 0, 1);
-    SDL_GPUShader* frag_shader = LoadShader(m_gpu, "Shaders/UnifiedGravBody.frag", 0, 0);
+    SDL_GPUShader* vert_shader = loadShader(m_gpu, "Shaders/UnifiedGravBody.vert", 0, 1);
+    SDL_GPUShader* frag_shader = loadShader(m_gpu, "Shaders/UnifiedGravBody.frag", 0, 0);
 
     // Define Pipeline State
     SDL_GPUVertexAttribute vertex_attributes[8];
@@ -870,7 +876,7 @@ void RenderSystem::createUnifiedBodyGPUBufferAndPipeline()
     // [1] Prev Position, float2
     vertex_attributes[1].location = 1;
     vertex_attributes[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
-    vertex_attributes[1].offset = offsetof(UnifiedBodyVertex, prevX);
+    vertex_attributes[1].offset = offsetof(UnifiedBodyVertex, prev_x);
     vertex_attributes[1].buffer_slot = 0;
 
     // [2] Radius, float1
@@ -882,7 +888,7 @@ void RenderSystem::createUnifiedBodyGPUBufferAndPipeline()
     // [3] log_mass, float1
     vertex_attributes[3].location = 3;
     vertex_attributes[3].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT;
-    vertex_attributes[3].offset = offsetof(UnifiedBodyVertex, logMass);
+    vertex_attributes[3].offset = offsetof(UnifiedBodyVertex, log_mass);
     vertex_attributes[3].buffer_slot = 0;
 
     // [4] temperature, float1
@@ -940,7 +946,7 @@ void RenderSystem::createUnifiedBodyGPUBufferAndPipeline()
     pipeline_info.vertex_input_state.vertex_buffer_descriptions = &vbo_desc;
     pipeline_info.vertex_input_state.num_vertex_buffers = 1;
 
-    unifiedBodyPipeline = SDL_CreateGPUGraphicsPipeline(m_gpu, &pipeline_info);
+    m_unified_body_pipeline = SDL_CreateGPUGraphicsPipeline(m_gpu, &pipeline_info);
 
     // 7. Cleanup temp shader handles
     SDL_ReleaseGPUShader(m_gpu, vert_shader);
@@ -952,15 +958,15 @@ void RenderSystem::createTwinklingStarGPUBufferAndPipeline()
 
     SDL_GPUBufferCreateInfo vb_info = {.usage = SDL_GPU_BUFFERUSAGE_VERTEX,
                                        .size = STAR_NUM * sizeof(TwinklingStarVertex)};
-    twinklingStarVertexBuffer = SDL_CreateGPUBuffer(m_gpu, &vb_info);
+    m_twinkling_star_vertex_buffer = SDL_CreateGPUBuffer(m_gpu, &vb_info);
 
     SDL_GPUTransferBufferCreateInfo tb_info = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
                                                .size = STAR_NUM * sizeof(TwinklingStarVertex)};
 
-    twinklingStarTransferBuffer = SDL_CreateGPUTransferBuffer(m_gpu, &tb_info);
+    m_twinkling_star_transfer_buffer = SDL_CreateGPUTransferBuffer(m_gpu, &tb_info);
 
-    SDL_GPUShader* vert_shader = LoadShader(m_gpu, "Shaders/TwinklingStar.vert", 0, 1);
-    SDL_GPUShader* frag_shader = LoadShader(m_gpu, "Shaders/TwinklingStar.frag", 0, 1);
+    SDL_GPUShader* vert_shader = loadShader(m_gpu, "Shaders/TwinklingStar.vert", 0, 1);
+    SDL_GPUShader* frag_shader = loadShader(m_gpu, "Shaders/TwinklingStar.frag", 0, 1);
 
     SDL_GPUVertexAttribute vertex_attributes[5];
 
@@ -982,7 +988,7 @@ void RenderSystem::createTwinklingStarGPUBufferAndPipeline()
 
     vertex_attributes[3].location = 3;
     vertex_attributes[3].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT;
-    vertex_attributes[3].offset = offsetof(TwinklingStarVertex, twinkleSpeed);
+    vertex_attributes[3].offset = offsetof(TwinklingStarVertex, twinkle_speed);
     vertex_attributes[3].buffer_slot = 0;
 
     vertex_attributes[4].location = 4;
@@ -1021,79 +1027,79 @@ void RenderSystem::createTwinklingStarGPUBufferAndPipeline()
     pipeline_info.vertex_input_state.vertex_buffer_descriptions = &vbo_desc;
     pipeline_info.vertex_input_state.num_vertex_buffers = 1;
 
-    twinklingStarPipeline = SDL_CreateGPUGraphicsPipeline(m_gpu, &pipeline_info);
+    m_twinkling_star_pipeline = SDL_CreateGPUGraphicsPipeline(m_gpu, &pipeline_info);
 
     SDL_ReleaseGPUShader(m_gpu, vert_shader);
     SDL_ReleaseGPUShader(m_gpu, frag_shader);
 }
 
-void RenderSystem::createTwinklingStarField(float fieldMaxWidth, float fieldMaxHeight)
+void RenderSystem::createTwinklingStarField(float field_max_width, float field_max_height)
 {
-    twinklingStarVertices.clear();
-    twinklingStarVertices.reserve(STAR_NUM);
+    m_twinkling_star_vertices.clear();
+    m_twinkling_star_vertices.reserve(STAR_NUM);
 
     std::mt19937 rng(12345);
 
-    double field_width = fieldMaxWidth / MIN_ZOOM;
-    double field_height = fieldMaxHeight / MIN_ZOOM;
-    double marginX = (field_width - SCREEN_WIDTH) / 2.0;
-    double marginY = (field_height - SCREEN_HEIGHT) / 2.0;
-    std::uniform_real_distribution<float> posX((float)(-marginX), (float)(field_width + marginX));
-    std::uniform_real_distribution<float> posY((float)(-marginY), (float)(field_height + marginY));
+    double field_width = field_max_width / MIN_ZOOM;
+    double field_height = field_max_height / MIN_ZOOM;
+    double margin_x = (field_width - SCREEN_WIDTH) / 2.0;
+    double margin_y = (field_height - SCREEN_HEIGHT) / 2.0;
+    std::uniform_real_distribution<float> pos_x((float)(-margin_x), (float)(field_width + margin_x));
+    std::uniform_real_distribution<float> pos_y((float)(-margin_y), (float)(field_height + margin_y));
 
-    std::uniform_real_distribution<float> radiusDist(8.0f, 24.0f);
+    std::uniform_real_distribution<float> radius_dist(8.0f, 24.0f);
 
-    std::uniform_real_distribution<float> alphaDist(0.3f, 1.0f);
+    std::uniform_real_distribution<float> alpha_dist(0.3f, 1.0f);
 
-    std::uniform_real_distribution<float> twinkleDist(0.25f, 2.5f);
+    std::uniform_real_distribution<float> twinkle_dist(0.25f, 2.5f);
 
     for (uint32_t i = 0; i < STAR_NUM; i++)
     {
         TwinklingStarVertex star;
-        star.x = posX(rng);
-        star.y = posY(rng);
-        star.radius = radiusDist(rng);
-        star.alpha = alphaDist(rng);
-        star.twinkleSpeed = twinkleDist(rng);
+        star.x = pos_x(rng);
+        star.y = pos_y(rng);
+        star.radius = radius_dist(rng);
+        star.alpha = alpha_dist(rng);
+        star.twinkle_speed = twinkle_dist(rng);
         star.seed = rng();
-        twinklingStarVertices.push_back(star);
+        m_twinkling_star_vertices.push_back(star);
     }
 }
 
 void RenderSystem::uploadTwinklingStarField(SDL_GPUCommandBuffer* cmdbuf)
 {
 
-    void* map = SDL_MapGPUTransferBuffer(m_gpu, twinklingStarTransferBuffer, true);
+    void* map = SDL_MapGPUTransferBuffer(m_gpu, m_twinkling_star_transfer_buffer, true);
 
-    SDL_memcpy(map, twinklingStarVertices.data(), twinklingStarVertices.size() * sizeof(TwinklingStarVertex));
+    SDL_memcpy(map, m_twinkling_star_vertices.data(), m_twinkling_star_vertices.size() * sizeof(TwinklingStarVertex));
 
-    SDL_UnmapGPUTransferBuffer(m_gpu, twinklingStarTransferBuffer);
+    SDL_UnmapGPUTransferBuffer(m_gpu, m_twinkling_star_transfer_buffer);
 
-    SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(cmdbuf);
+    SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(cmdbuf);
 
-    SDL_GPUTransferBufferLocation src = {.transfer_buffer = twinklingStarTransferBuffer, .offset = 0};
+    SDL_GPUTransferBufferLocation src = {.transfer_buffer = m_twinkling_star_transfer_buffer, .offset = 0};
 
-    SDL_GPUBufferRegion dst = {.buffer = twinklingStarVertexBuffer,
+    SDL_GPUBufferRegion dst = {.buffer = m_twinkling_star_vertex_buffer,
                                .offset = 0,
-                               .size = (uint32_t)(twinklingStarVertices.size() * sizeof(TwinklingStarVertex))};
+                               .size = (uint32_t)(m_twinkling_star_vertices.size() * sizeof(TwinklingStarVertex))};
 
-    SDL_UploadToGPUBuffer(copyPass, &src, &dst, true);
+    SDL_UploadToGPUBuffer(copy_pass, &src, &dst, true);
 
-    SDL_EndGPUCopyPass(copyPass);
+    SDL_EndGPUCopyPass(copy_pass);
 }
 
 void RenderSystem::renderTwinklingStarField(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmdbuf,
                                             const CameraState& camera_state)
 {
-    SDL_BindGPUGraphicsPipeline(pass, twinklingStarPipeline);
+    SDL_BindGPUGraphicsPipeline(pass, m_twinkling_star_pipeline);
 
     CameraConstants camera_constants = buildCameraConstants(camera_state, camera_state.twinkling_star_offset);
 
     SDL_PushGPUVertexUniformData(cmdbuf, 0, &camera_constants, sizeof(camera_constants));
 
-    float elapsedSeconds = (float)SDL_GetTicks() / 1000.0f;
-    SDL_PushGPUFragmentUniformData(cmdbuf, 0, &elapsedSeconds, sizeof(elapsedSeconds));
-    SDL_GPUBufferBinding vbo = {.buffer = twinklingStarVertexBuffer, .offset = 0};
+    float elapsed_seconds = (float)SDL_GetTicks() / 1000.0f;
+    SDL_PushGPUFragmentUniformData(cmdbuf, 0, &elapsed_seconds, sizeof(elapsed_seconds));
+    SDL_GPUBufferBinding vbo = {.buffer = m_twinkling_star_vertex_buffer, .offset = 0};
     SDL_BindGPUVertexBuffers(pass, 0, &vbo, 1);
     SDL_DrawGPUPrimitives(pass, 6, STAR_NUM, 0, 0);
 }
@@ -1102,14 +1108,14 @@ void RenderSystem::createVelocityVectorGPUBufferAndPipeline()
 {
     SDL_GPUBufferCreateInfo vb_info = {.usage = SDL_GPU_BUFFERUSAGE_VERTEX,
                                        .size = MAX_VELOCITY_VECTOR_VERTICES * sizeof(VelocityVectorVertex)};
-    velocityVectorVertexBuffer = SDL_CreateGPUBuffer(m_gpu, &vb_info);
+    m_velocity_vector_vertex_buffer = SDL_CreateGPUBuffer(m_gpu, &vb_info);
 
     SDL_GPUTransferBufferCreateInfo tb_info = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
                                                .size = MAX_VELOCITY_VECTOR_VERTICES * sizeof(VelocityVectorVertex)};
-    velocityVectorTransferBuffer = SDL_CreateGPUTransferBuffer(m_gpu, &tb_info);
+    m_velocity_vector_transfer_buffer = SDL_CreateGPUTransferBuffer(m_gpu, &tb_info);
 
-    SDL_GPUShader* vert_shader = LoadShader(m_gpu, "Shaders/VelocityVector.vert", 0, 1);
-    SDL_GPUShader* frag_shader = LoadShader(m_gpu, "Shaders/VelocityVector.frag", 0, 0);
+    SDL_GPUShader* vert_shader = loadShader(m_gpu, "Shaders/VelocityVector.vert", 0, 1);
+    SDL_GPUShader* frag_shader = loadShader(m_gpu, "Shaders/VelocityVector.frag", 0, 0);
 
     SDL_GPUVertexAttribute vertex_attributes[2];
     vertex_attributes[0].location = 0;
@@ -1148,7 +1154,7 @@ void RenderSystem::createVelocityVectorGPUBufferAndPipeline()
     pipeline_info.vertex_input_state.vertex_buffer_descriptions = &vbo_desc;
     pipeline_info.vertex_input_state.num_vertex_buffers = 1;
 
-    velocityVectorPipeline = SDL_CreateGPUGraphicsPipeline(m_gpu, &pipeline_info);
+    m_velocity_vector_pipeline = SDL_CreateGPUGraphicsPipeline(m_gpu, &pipeline_info);
 
     SDL_ReleaseGPUShader(m_gpu, vert_shader);
     SDL_ReleaseGPUShader(m_gpu, frag_shader);
@@ -1159,14 +1165,14 @@ void RenderSystem::createStarshipGPUBufferAndPipeline()
     SDL_GPUBufferCreateInfo vb_info = {.usage = SDL_GPU_BUFFERUSAGE_VERTEX,
                                        .size = MAX_STARSHIP_VERTICES * sizeof(StarshipVertex)};
 
-    starshipVertexBuffer = SDL_CreateGPUBuffer(m_gpu, &vb_info);
+    m_starship_vertex_buffer = SDL_CreateGPUBuffer(m_gpu, &vb_info);
 
     SDL_GPUTransferBufferCreateInfo tb_info = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
                                                .size = MAX_STARSHIP_VERTICES * sizeof(StarshipVertex)};
-    starshipTransferBuffer = SDL_CreateGPUTransferBuffer(m_gpu, &tb_info);
+    m_starship_transfer_buffer = SDL_CreateGPUTransferBuffer(m_gpu, &tb_info);
 
-    SDL_GPUShader* vert_shader = LoadShader(m_gpu, "Shaders/Starship.vert", 0, 1);
-    SDL_GPUShader* frag_shader = LoadShader(m_gpu, "Shaders/Starship.frag", 1, 0); // 1 sampler
+    SDL_GPUShader* vert_shader = loadShader(m_gpu, "Shaders/Starship.vert", 0, 1);
+    SDL_GPUShader* frag_shader = loadShader(m_gpu, "Shaders/Starship.frag", 1, 0); // 1 sampler
 
     SDL_GPUVertexAttribute vertex_attributes[5];
 
@@ -1179,7 +1185,7 @@ void RenderSystem::createStarshipGPUBufferAndPipeline()
     // Previous position float2
     vertex_attributes[1].location = 1;
     vertex_attributes[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
-    vertex_attributes[1].offset = offsetof(StarshipVertex, prevX);
+    vertex_attributes[1].offset = offsetof(StarshipVertex, prev_x);
     vertex_attributes[1].buffer_slot = 0;
 
     // square size, float
@@ -1233,21 +1239,21 @@ void RenderSystem::createStarshipGPUBufferAndPipeline()
     pipeline_info.vertex_input_state.vertex_buffer_descriptions = &vbo_desc;
     pipeline_info.vertex_input_state.num_vertex_buffers = 1;
 
-    starshipPipeline = SDL_CreateGPUGraphicsPipeline(m_gpu, &pipeline_info);
-    if (!starshipPipeline)
+    m_starship_pipeline = SDL_CreateGPUGraphicsPipeline(m_gpu, &pipeline_info);
+    if (!m_starship_pipeline)
         std::cerr << "Starship pipeline creation failed: " << SDL_GetError() << std::endl;
     SDL_ReleaseGPUShader(m_gpu, vert_shader);
     SDL_ReleaseGPUShader(m_gpu, frag_shader);
 }
 
-void RenderSystem::buildVelocityVectorGeometry(DynamoEngine::Vector2D lineStart, DynamoEngine::Vector2D lineEnd,
+void RenderSystem::buildVelocityVectorGeometry(DynamoEngine::Vector2D line_start, DynamoEngine::Vector2D line_end,
                                                double world_units_per_point)
 {
-    velocityVectorVertices.clear();
+    m_velocity_vector_vertices.clear();
 
-    float dx = static_cast<float>(lineEnd.x_val - lineStart.x_val);
-    float dy = static_cast<float>(lineEnd.y_val - lineStart.y_val);
-    float length = static_cast<float>((lineEnd - lineStart).magnitude());
+    float dx = static_cast<float>(line_end.x_val - line_start.x_val);
+    float dy = static_cast<float>(line_end.y_val - line_start.y_val);
+    float length = static_cast<float>((line_end - line_start).magnitude());
     if (length <= DynamoEngine::EPSILON)
     {
         return;
@@ -1260,9 +1266,9 @@ void RenderSystem::buildVelocityVectorGeometry(DynamoEngine::Vector2D lineStart,
     // Sizes on screen, in UI points (screen points at 1280 x 720). The vertices are in world space and the shader
     // multiplies them by zoom, so world_units_per_point (1 / zoom, times the window's fit scale) keeps the arrow the
     // same thickness at any zoom and grows it with the window like the UI.
-    const float THICKNESS_POINTS = 6.0f;
-    const float HEAD_LENGTH_POINTS = 15.0f;
-    const float HEAD_WIDTH_POINTS = 18.0f;
+    constexpr float THICKNESS_POINTS = 6.0f;
+    constexpr float HEAD_LENGTH_POINTS = 15.0f;
+    constexpr float HEAD_WIDTH_POINTS = 18.0f;
     const float world_per_point = static_cast<float>(world_units_per_point);
     float thickness = THICKNESS_POINTS * world_per_point;
     float arrow_length = HEAD_LENGTH_POINTS * world_per_point;
@@ -1275,74 +1281,75 @@ void RenderSystem::buildVelocityVectorGeometry(DynamoEngine::Vector2D lineStart,
         arrow_length *= shrink;
         arrow_width *= shrink;
     }
-    float half_T = thickness / 2.0f;
+    float half_thickness = thickness / 2.0f;
 
     // Shorten the shaft so the arrowhead has room at the tip
-    DynamoEngine::Vector2D line_end = {lineEnd.x_val - dx * arrow_length, lineEnd.y_val - dy * arrow_length};
+    DynamoEngine::Vector2D shaft_end = {line_end.x_val - dx * arrow_length, line_end.y_val - dy * arrow_length};
 
     float r = 1.0f, g = 1.0f, b = 1.0f, a = 1.0f; // white, matching the original
 
     // Shaft quad, expanded into 2 raw triangles
-    float v0x = float(lineStart.x_val) + px * half_T, v0y = float(lineStart.y_val) + py * half_T;
-    float v1x = float(lineStart.x_val) - px * half_T, v1y = float(lineStart.y_val) - py * half_T;
-    float v2x = float(line_end.x_val) - px * half_T, v2y = float(line_end.y_val) - py * half_T;
-    float v3x = float(line_end.x_val) + px * half_T, v3y = float(line_end.y_val) + py * half_T;
+    float v0x = float(line_start.x_val) + px * half_thickness, v0y = float(line_start.y_val) + py * half_thickness;
+    float v1x = float(line_start.x_val) - px * half_thickness, v1y = float(line_start.y_val) - py * half_thickness;
+    float v2x = float(shaft_end.x_val) - px * half_thickness, v2y = float(shaft_end.y_val) - py * half_thickness;
+    float v3x = float(shaft_end.x_val) + px * half_thickness, v3y = float(shaft_end.y_val) + py * half_thickness;
 
-    velocityVectorVertices.push_back({v0x, v0y, r, g, b, a});
-    velocityVectorVertices.push_back({v1x, v1y, r, g, b, a});
-    velocityVectorVertices.push_back({v2x, v2y, r, g, b, a});
-    velocityVectorVertices.push_back({v0x, v0y, r, g, b, a});
-    velocityVectorVertices.push_back({v2x, v2y, r, g, b, a});
-    velocityVectorVertices.push_back({v3x, v3y, r, g, b, a});
+    m_velocity_vector_vertices.push_back({v0x, v0y, r, g, b, a});
+    m_velocity_vector_vertices.push_back({v1x, v1y, r, g, b, a});
+    m_velocity_vector_vertices.push_back({v2x, v2y, r, g, b, a});
+    m_velocity_vector_vertices.push_back({v0x, v0y, r, g, b, a});
+    m_velocity_vector_vertices.push_back({v2x, v2y, r, g, b, a});
+    m_velocity_vector_vertices.push_back({v3x, v3y, r, g, b, a});
 
     // Arrowhead triangle
-    velocityVectorVertices.push_back({float(lineEnd.x_val), float(lineEnd.y_val), r, g, b, a});
-    velocityVectorVertices.push_back({float(line_end.x_val) + px * (arrow_width / 2.0f),
-                                      float(line_end.y_val) + py * (arrow_width / 2.0f), r, g, b, a});
-    velocityVectorVertices.push_back({float(line_end.x_val) - px * (arrow_width / 2.0f),
-                                      float(line_end.y_val) - py * (arrow_width / 2.0f), r, g, b, a});
+    m_velocity_vector_vertices.push_back({float(line_end.x_val), float(line_end.y_val), r, g, b, a});
+    m_velocity_vector_vertices.push_back({float(shaft_end.x_val) + px * (arrow_width / 2.0f),
+                                          float(shaft_end.y_val) + py * (arrow_width / 2.0f), r, g, b, a});
+    m_velocity_vector_vertices.push_back({float(shaft_end.x_val) - px * (arrow_width / 2.0f),
+                                          float(shaft_end.y_val) - py * (arrow_width / 2.0f), r, g, b, a});
 }
 
 void RenderSystem::uploadVelocityVectorVertices(SDL_GPUCommandBuffer* cmdbuf)
 {
-    if (velocityVectorVertices.empty())
+    if (m_velocity_vector_vertices.empty())
         return;
 
-    // Never copy more than the buffer holds; renderVelocityVectors draws velocityVectorVertices.size()
-    if (velocityVectorVertices.size() > MAX_VELOCITY_VECTOR_VERTICES)
+    // Never copy more than the buffer holds; renderVelocityVectors draws m_velocity_vector_vertices.size()
+    if (m_velocity_vector_vertices.size() > MAX_VELOCITY_VECTOR_VERTICES)
     {
-        printf("Too many velocity vector vertices %zu > %d\n", velocityVectorVertices.size(),
+        printf("Too many velocity vector vertices %zu > %d\n", m_velocity_vector_vertices.size(),
                MAX_VELOCITY_VECTOR_VERTICES);
-        velocityVectorVertices.resize(MAX_VELOCITY_VECTOR_VERTICES);
+        m_velocity_vector_vertices.resize(MAX_VELOCITY_VECTOR_VERTICES);
     }
 
-    void* map = SDL_MapGPUTransferBuffer(m_gpu, velocityVectorTransferBuffer, true);
-    SDL_memcpy(map, velocityVectorVertices.data(), velocityVectorVertices.size() * sizeof(VelocityVectorVertex));
-    SDL_UnmapGPUTransferBuffer(m_gpu, velocityVectorTransferBuffer);
+    void* map = SDL_MapGPUTransferBuffer(m_gpu, m_velocity_vector_transfer_buffer, true);
+    SDL_memcpy(map, m_velocity_vector_vertices.data(),
+               m_velocity_vector_vertices.size() * sizeof(VelocityVectorVertex));
+    SDL_UnmapGPUTransferBuffer(m_gpu, m_velocity_vector_transfer_buffer);
 
-    SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(cmdbuf);
-    SDL_GPUTransferBufferLocation src = {.transfer_buffer = velocityVectorTransferBuffer, .offset = 0};
-    SDL_GPUBufferRegion dst = {.buffer = velocityVectorVertexBuffer,
+    SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(cmdbuf);
+    SDL_GPUTransferBufferLocation src = {.transfer_buffer = m_velocity_vector_transfer_buffer, .offset = 0};
+    SDL_GPUBufferRegion dst = {.buffer = m_velocity_vector_vertex_buffer,
                                .offset = 0,
-                               .size = (uint32_t)(velocityVectorVertices.size() * sizeof(VelocityVectorVertex))};
-    SDL_UploadToGPUBuffer(copyPass, &src, &dst, true);
-    SDL_EndGPUCopyPass(copyPass);
+                               .size = (uint32_t)(m_velocity_vector_vertices.size() * sizeof(VelocityVectorVertex))};
+    SDL_UploadToGPUBuffer(copy_pass, &src, &dst, true);
+    SDL_EndGPUCopyPass(copy_pass);
 }
 
 void RenderSystem::renderVelocityVectors(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmdbuf,
                                          const CameraState& camera_state)
 {
-    if (velocityVectorVertices.empty())
+    if (m_velocity_vector_vertices.empty())
         return;
 
-    SDL_BindGPUGraphicsPipeline(pass, velocityVectorPipeline);
+    SDL_BindGPUGraphicsPipeline(pass, m_velocity_vector_pipeline);
 
     CameraConstants camera_constants = buildCameraConstants(camera_state, camera_state.offset);
     SDL_PushGPUVertexUniformData(cmdbuf, 0, &camera_constants, sizeof(camera_constants));
 
-    SDL_GPUBufferBinding vbo = {.buffer = velocityVectorVertexBuffer, .offset = 0};
+    SDL_GPUBufferBinding vbo = {.buffer = m_velocity_vector_vertex_buffer, .offset = 0};
     SDL_BindGPUVertexBuffers(pass, 0, &vbo, 1);
-    SDL_DrawGPUPrimitives(pass, (uint32_t)velocityVectorVertices.size(), 1, 0, 0);
+    SDL_DrawGPUPrimitives(pass, (uint32_t)m_velocity_vector_vertices.size(), 1, 0, 0);
 }
 
 void RenderSystem::createDebugLineGPUBufferAndPipeline()
@@ -1355,8 +1362,8 @@ void RenderSystem::createDebugLineGPUBufferAndPipeline()
                                                .size = MAX_DEBUG_LINE_VERTICES * sizeof(DebugLineVertex)};
     m_debug_line_transfer_buffer = SDL_CreateGPUTransferBuffer(m_gpu, &tb_info);
 
-    SDL_GPUShader* vert_shader = LoadShader(m_gpu, "Shaders/DebugLine.vert", 0, 1);
-    SDL_GPUShader* frag_shader = LoadShader(m_gpu, "Shaders/DebugLine.frag", 0, 0);
+    SDL_GPUShader* vert_shader = loadShader(m_gpu, "Shaders/DebugLine.vert", 0, 1);
+    SDL_GPUShader* frag_shader = loadShader(m_gpu, "Shaders/DebugLine.frag", 0, 0);
 
     // The three fields of DebugLineVertex, in the order the vertex shader lists its inputs
     SDL_GPUVertexAttribute vertex_attributes[3];
@@ -1370,7 +1377,7 @@ void RenderSystem::createDebugLineGPUBufferAndPipeline()
     // Previous-tick position float2
     vertex_attributes[1].location = 1;
     vertex_attributes[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
-    vertex_attributes[1].offset = offsetof(DebugLineVertex, prevX);
+    vertex_attributes[1].offset = offsetof(DebugLineVertex, prev_x);
     vertex_attributes[1].buffer_slot = 0;
 
     // Color float4
@@ -1418,7 +1425,7 @@ void RenderSystem::buildDebugLines(const GameState& game_state, UIState& ui_stat
     const UniverseState& universe_state = game_state.getUniverseState();
     if (universe_state.reflective_walls)
     {
-        const SDL_FColor WALL_COLOR = {1.0f, 0.35f, 0.35f, 0.8f};
+        constexpr SDL_FColor WALL_COLOR = {1.0f, 0.35f, 0.35f, 0.8f};
         const DynamoEngine::Vector2D& low = universe_state.world_min_corner;
         const DynamoEngine::Vector2D& high = universe_state.world_max_corner;
         const DynamoEngine::Vector2D corners[4] = {low, {high.x_val, low.y_val}, high, {low.x_val, high.y_val}};
@@ -1433,7 +1440,7 @@ void RenderSystem::buildDebugLines(const GameState& game_state, UIState& ui_stat
     // The collision box (test scene): always outlined, in its own color
     if (universe_state.has_collision_box)
     {
-        const SDL_FColor BOX_COLOR = {0.3f, 0.9f, 1.0f, 0.9f};
+        constexpr SDL_FColor BOX_COLOR = {0.3f, 0.9f, 1.0f, 0.9f};
         const DynamoEngine::Vector2D& low = universe_state.collision_box_min_corner;
         const DynamoEngine::Vector2D& high = universe_state.collision_box_max_corner;
         const DynamoEngine::Vector2D corners[4] = {low, {high.x_val, low.y_val}, high, {low.x_val, high.y_val}};
@@ -1449,15 +1456,15 @@ void RenderSystem::buildDebugLines(const GameState& game_state, UIState& ui_stat
     }
 
     // Planets: their collision circle is simply their radius (yellow)
-    const SDL_FColor PLANET_COLOR = {1.0f, 0.9f, 0.1f, 1.0f};
+    constexpr SDL_FColor PLANET_COLOR = {1.0f, 0.9f, 0.1f, 1.0f};
     for (const GravitationalBody& body : game_state.getUniverseState().macro_bodies)
     {
-        addDebugCircle(body.position, body.previousPosition, body.radius, PLANET_COLOR);
+        addDebugCircle(body.position, body.previous_position, body.radius, PLANET_COLOR);
     }
 
     // The ship: its hitbox polygon (green). One tick ago it was the same shape moved back by this tick's movement
     // (the rotation isn't interpolated, exactly like the sprite)
-    const SDL_FColor SHIP_COLOR = {0.2f, 1.0f, 0.3f, 1.0f};
+    constexpr SDL_FColor SHIP_COLOR = {0.2f, 1.0f, 0.3f, 1.0f};
     if (!game_state.getUniverseState().has_ship)
     {
         return;
@@ -1487,7 +1494,7 @@ void RenderSystem::addDebugCircle(const DynamoEngine::Vector2D& center, const Dy
                                   double radius, SDL_FColor color)
 {
     // Drawn as DEBUG_CIRCLE_SEGMENTS straight lines around the edge: plenty to look round at any zoom
-    const int DEBUG_CIRCLE_SEGMENTS = 32;
+    constexpr int DEBUG_CIRCLE_SEGMENTS = 32;
     for (int i = 0; i < DEBUG_CIRCLE_SEGMENTS; ++i)
     {
         double start_angle = DynamoEngine::TWO_PI * i / DEBUG_CIRCLE_SEGMENTS;
@@ -1602,8 +1609,8 @@ void RenderSystem::createTrajectoryLineBuffersAndPipeline()
     m_trajectory_frame_transfer_buffer = SDL_CreateGPUTransferBuffer(m_gpu, &frame_tb_info);
 
     // Two vertex uniform buffers: the camera (slot 0) and TrajectoryShaderConstants (slot 1)
-    SDL_GPUShader* vert_shader = LoadShader(m_gpu, "Shaders/TrajectoryLine.vert", 0, 2);
-    SDL_GPUShader* frag_shader = LoadShader(m_gpu, "Shaders/TrajectoryLine.frag", 0, 0);
+    SDL_GPUShader* vert_shader = loadShader(m_gpu, "Shaders/TrajectoryLine.vert", 0, 2);
+    SDL_GPUShader* frag_shader = loadShader(m_gpu, "Shaders/TrajectoryLine.frag", 0, 0);
 
     // The four inputs of TrajectoryLine.vert, in order
     SDL_GPUVertexAttribute vertex_attributes[4];
@@ -1614,7 +1621,7 @@ void RenderSystem::createTrajectoryLineBuffersAndPipeline()
     vertex_attributes[1] = {.location = 1,
                             .buffer_slot = 0,
                             .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
-                            .offset = offsetof(TrajectoryLineVertex, prevX)};
+                            .offset = offsetof(TrajectoryLineVertex, prev_x)};
     vertex_attributes[2] = {.location = 2,
                             .buffer_slot = 0,
                             .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
@@ -1689,8 +1696,8 @@ void RenderSystem::buildTrajectoryLines(const GameState& game_state, const UISta
             const TracedPath& path = trajectories.macro_body_paths[i];
             const GravitationalBody& body = universe_state.macro_bodies[i];
             // A static body ignores every force: its line is a straight drift, so it gets its own color
-            TrajectoryStyle style = {body.isForceStatic ? TRAJECTORY_STATIC_COLOR : TRAJECTORY_MACRO_COLOR, true};
-            appendTrajectorySegments(path, m_trajectory_points_uploaded[i], body.previousPosition, style,
+            TrajectoryStyle style = {body.is_force_static ? TRAJECTORY_STATIC_COLOR : TRAJECTORY_MACRO_COLOR, true};
+            appendTrajectorySegments(path, m_trajectory_points_uploaded[i], body.previous_position, style,
                                      m_trajectory_new_vertices);
             m_trajectory_points_uploaded[i] = path.size();
             if (time_marks)

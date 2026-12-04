@@ -183,7 +183,7 @@ TEST(ProfileScope, NestedScopesEachRecordTheirOwnSection)
     }
     profiler.endFrame();
     ASSERT_TRUE(profiler.takeNewReport());
-    EXPECT_GE(profiler.report()[1].average_ms, 2.5);                              // inner: its own 3 ms
+    EXPECT_GE(profiler.report()[1].average_ms, 2.5);                             // inner: its own 3 ms
     EXPECT_GE(profiler.report()[0].average_ms, profiler.report()[1].average_ms); // outer includes inner
 }
 

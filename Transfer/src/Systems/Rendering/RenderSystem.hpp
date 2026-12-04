@@ -3,39 +3,23 @@
 #pragma once
 
 // SDL3 Imports
-#include <SDL3/SDL.h>
 #include <SDL3/SDL_pixels.h>
-#include <SDL3/SDL_render.h>
 #include <SDL3_ttf/SDL_ttf.h>
 
 // Custom Imports
 #include "Camera/CameraState.hpp"
 #include "Core/GameState.hpp"
-#include "Systems/Input/PlayerInput.hpp"
 #include "Core/UIState.hpp"
 #include "DynamoEngine/Rendering/FontAtlas.hpp"
 #include "DynamoEngine/Rendering/UIVertex.hpp"
 #include "DynamoEngine/Scenes/Scene.hpp"
-#include "DynamoEngine/UI/UIGeometryBuilder.hpp"
 #include "DynamoEngine/UI/UIRoot.hpp"
-#include "Systems/Rendering/TwinklingStars.hpp"
-#include "Constants/EngineConstants.hpp"
-#include "Constants/GameSystemConstants.hpp"
-#include "Systems/Physics/FragmentLayout.hpp"
+#include "Systems/Input/PlayerInput.hpp"
 #include "Systems/Rendering/CameraData.hpp"
-#include "Camera/CameraTransform.hpp"
 #include "Systems/Rendering/GPUTypes.hpp"
-#include "Utilities/SystemPathUtility.hpp"
 
 // Standard Library Imports
-#include <algorithm>
-#include <cmath>
-#include <iostream>
-#include <map>
-#include <numeric>
-#include <random>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 class RenderSystem
@@ -55,7 +39,7 @@ class RenderSystem
     // Main Cleanup method (tears down all the SDL components)
     void cleanUp();
     // Getters for SDL Components
-    TTF_Font* getUIFontRegular() const { return UIFontRegular; }
+    TTF_Font* getUIFontRegular() const { return m_ui_font_regular; }
 
   private:
     // SDL Components
@@ -64,34 +48,34 @@ class RenderSystem
 
     // Unified Body Rendering Components
     std::vector<UnifiedBodyVertex> m_unified_body_vertices;
-    SDL_GPUBuffer* unifiedBodyVertexBuffer = nullptr;
-    SDL_GPUTransferBuffer* unifiedBodyTransferBuffer = nullptr;
-    SDL_GPUGraphicsPipeline* unifiedBodyPipeline = nullptr;
+    SDL_GPUBuffer* m_unified_body_vertex_buffer = nullptr;
+    SDL_GPUTransferBuffer* m_unified_body_transfer_buffer = nullptr;
+    SDL_GPUGraphicsPipeline* m_unified_body_pipeline = nullptr;
     uint32_t m_unified_body_capacity = 0; // how many bodies the two buffers above can hold right now
 
     // Twinkling Star Rendering Components
-    std::vector<TwinklingStarVertex> twinklingStarVertices;
-    SDL_GPUBuffer* twinklingStarVertexBuffer = nullptr;
-    SDL_GPUTransferBuffer* twinklingStarTransferBuffer = nullptr;
-    SDL_GPUGraphicsPipeline* twinklingStarPipeline = nullptr;
+    std::vector<TwinklingStarVertex> m_twinkling_star_vertices;
+    SDL_GPUBuffer* m_twinkling_star_vertex_buffer = nullptr;
+    SDL_GPUTransferBuffer* m_twinkling_star_transfer_buffer = nullptr;
+    SDL_GPUGraphicsPipeline* m_twinkling_star_pipeline = nullptr;
 
     // UI Element Rendering Components
     std::vector<DynamoEngine::UIVertex> m_ui_vertices;
-    SDL_GPUBuffer* uiVertexBuffer = nullptr;
-    SDL_GPUTransferBuffer* uiTransferBuffer = nullptr;
-    SDL_GPUGraphicsPipeline* uiPipeline = nullptr;
+    SDL_GPUBuffer* m_ui_vertex_buffer = nullptr;
+    SDL_GPUTransferBuffer* m_ui_transfer_buffer = nullptr;
+    SDL_GPUGraphicsPipeline* m_ui_pipeline = nullptr;
 
     // Velocity Vector Rendering Components
-    std::vector<VelocityVectorVertex> velocityVectorVertices;
-    SDL_GPUBuffer* velocityVectorVertexBuffer = nullptr;
-    SDL_GPUTransferBuffer* velocityVectorTransferBuffer = nullptr;
-    SDL_GPUGraphicsPipeline* velocityVectorPipeline = nullptr;
+    std::vector<VelocityVectorVertex> m_velocity_vector_vertices;
+    SDL_GPUBuffer* m_velocity_vector_vertex_buffer = nullptr;
+    SDL_GPUTransferBuffer* m_velocity_vector_transfer_buffer = nullptr;
+    SDL_GPUGraphicsPipeline* m_velocity_vector_pipeline = nullptr;
 
     // Player Starship Rendering Components
-    std::vector<StarshipVertex> starshipVertices;
-    SDL_GPUBuffer* starshipVertexBuffer = nullptr;
-    SDL_GPUTransferBuffer* starshipTransferBuffer = nullptr;
-    SDL_GPUGraphicsPipeline* starshipPipeline = nullptr;
+    std::vector<StarshipVertex> m_starship_vertices;
+    SDL_GPUBuffer* m_starship_vertex_buffer = nullptr;
+    SDL_GPUTransferBuffer* m_starship_transfer_buffer = nullptr;
+    SDL_GPUGraphicsPipeline* m_starship_pipeline = nullptr;
     SDL_GPUTexture* m_starship_texture = nullptr; // the ship sprite, alpha premultiplied, with a full mipmap chain
     SDL_GPUSampler* m_sprite_sampler = nullptr;   // smooth filtering, between pixels AND between mipmap levels
 
@@ -108,7 +92,7 @@ class RenderSystem
     SDL_GPUTransferBuffer* m_trajectory_line_transfer_buffer = nullptr;
     std::vector<TrajectoryLineVertex> m_trajectory_new_vertices; // this frame's new traced segments, to upload
     uint32_t m_trajectory_uploaded_vertex_count = 0;             // traced-line vertices already in the GPU buffer
-    bool m_trajectory_restart_upload = false; // the next upload starts the buffer over (a new trace began)
+    bool m_trajectory_restart_upload = false;    // the next upload starts the buffer over (a new trace began)
     uint32_t m_trajectory_trace_id_uploaded = 0; // which trace (Trajectories::trace_id) the buffer holds
     // Per traced path (the macro bodies in order, then the ship): how many points already have their segment uploaded
     std::vector<size_t> m_trajectory_points_uploaded;
@@ -119,12 +103,12 @@ class RenderSystem
     std::vector<TrajectoryLineVertex> m_trajectory_frame_vertices;
 
     // Text Rendering Components
-    SDL_GPUTexture* fontAtlasTexture = nullptr;
-    SDL_GPUSampler* fontAtlasSampler = nullptr;
-    DynamoEngine::FontAtlas fontAtlas;
+    SDL_GPUTexture* m_font_atlas_texture = nullptr;
+    SDL_GPUSampler* m_font_atlas_sampler = nullptr;
+    DynamoEngine::FontAtlas m_font_atlas;
 
     // Font for UI Elements that require text
-    TTF_Font* UIFontRegular = nullptr;
+    TTF_Font* m_ui_font_regular = nullptr;
 
   private:
     // Subordinate Rendering Functions
@@ -147,8 +131,8 @@ class RenderSystem
     // Returns false if the GPU couldn't provide the memory; nothing may be uploaded then.
     bool createUnifiedBodyBuffers(uint32_t capacity);
 
-    SDL_GPUShader* LoadShader(SDL_GPUDevice* device, const char* base_file_name, uint32_t numSamplers = 0,
-                              uint32_t numUniformBuffers = 0);
+    SDL_GPUShader* loadShader(SDL_GPUDevice* device, const char* base_file_name, uint32_t num_samplers = 0,
+                              uint32_t num_uniform_buffers = 0);
 
     void createUnifiedBodyGPUBufferAndPipeline();
     void createUIGPUBufferAndPipeline();
@@ -178,10 +162,12 @@ class RenderSystem
     // Appends the segments ending at points first_point .. the last point. `start_previous` is where the first point
     // was one tick earlier, so the line starts exactly at the body as drawn (bodies are drawn interpolated between
     // ticks, even while time is stopped).
-    void appendTrajectorySegments(const TracedPath& path, size_t first_point, const DynamoEngine::Vector2D& start_previous,
-                                  const TrajectoryStyle& style, std::vector<TrajectoryLineVertex>& vertices_out);
+    void appendTrajectorySegments(const TracedPath& path, size_t first_point,
+                                  const DynamoEngine::Vector2D& start_previous, const TrajectoryStyle& style,
+                                  std::vector<TrajectoryLineVertex>& vertices_out);
     // A short line across the path every TRAJECTORY_TIME_MARK_SECONDS. `world_units_per_point` (see
-    // worldUnitsPerUIPoint in RenderSystem.cpp) keeps them the same size on screen at any zoom, growing with the window.
+    // worldUnitsPerUIPoint in RenderSystem.cpp) keeps them the same size on screen at any zoom, growing with the
+    // window.
     void appendTrajectoryTimeMarks(const TracedPath& path, const TrajectoryStyle& style, double world_units_per_point,
                                    std::vector<TrajectoryLineVertex>& vertices_out);
     // The bright front of a line that is still being traced: its newest segments, brightest at the tip
@@ -194,13 +180,13 @@ class RenderSystem
     // Returns nullptr and logs why if it fails. The caller owns the texture and must SDL_ReleaseGPUTexture it.
     SDL_GPUTexture* loadSpriteTexture(const std::string& asset_path);
     void createSpriteSampler();
-    // Bakes fontAtlas from UIFontRegular for `pixel_scale` (screen pixels per UI point) and uploads it to the GPU,
-    // replacing the previous atlas texture
+    // Bakes m_font_atlas from m_ui_font_regular for `pixel_scale` (screen pixels per UI point) and uploads it to the
+    // GPU, replacing the previous atlas texture
     void rebuildFontAtlas(float pixel_scale);
     void uploadUIVertices(const DynamoEngine::UIRoot& ui, SDL_GPUCommandBuffer* cmdbuf);
     void renderUIElements(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmdbuf, const DynamoEngine::UIRoot& ui);
 
-    void createTwinklingStarField(float fieldMaxWidth, float fieldMaxHeight);
+    void createTwinklingStarField(float field_max_width, float field_max_height);
     void uploadTwinklingStarField(SDL_GPUCommandBuffer* cmdbuf);
     void uploadStarship(GameState& game_state, UIState& ui_state, SDL_GPUCommandBuffer* cmdbuf);
     void renderTwinklingStarField(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmdbuf,
@@ -210,10 +196,10 @@ class RenderSystem
 
     CameraConstants buildCameraConstants(const CameraState& camera_state, const DynamoEngine::Vector2D& offset);
     // Utility Rendering Helper Functions
-    // The spawn velocity arrow from lineStart to lineEnd (world space). Its thickness and head are sized in UI points
+    // The spawn velocity arrow from line_start to line_end (world space). Its thickness and head are sized in UI points
     // (times `world_units_per_point`, see worldUnitsPerUIPoint in RenderSystem.cpp), so the arrow looks the same at
     // any zoom and grows with the window like the UI; only its length follows the drag.
-    void buildVelocityVectorGeometry(DynamoEngine::Vector2D lineStart, DynamoEngine::Vector2D lineEnd,
+    void buildVelocityVectorGeometry(DynamoEngine::Vector2D line_start, DynamoEngine::Vector2D line_end,
                                      double world_units_per_point);
     void uploadVelocityVectorVertices(SDL_GPUCommandBuffer* cmdbuf);
     void renderVelocityVectors(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmdbuf, const CameraState& camera_state);

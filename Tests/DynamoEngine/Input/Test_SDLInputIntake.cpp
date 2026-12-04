@@ -138,7 +138,8 @@ TEST_F(SDLInputIntakeTest, EachTrackedMouseButtonMapsToTheRightEngineButton)
     {
         SCOPED_TRACE(static_cast<int>(test_case.sdl_button)); // names the failing button if an EXPECT below fails
         InputEvent event;
-        ASSERT_TRUE(translateSDLEvent(sdlMouseButtonEvent(SDL_EVENT_MOUSE_BUTTON_DOWN, test_case.sdl_button, 0, 0), event));
+        ASSERT_TRUE(
+            translateSDLEvent(sdlMouseButtonEvent(SDL_EVENT_MOUSE_BUTTON_DOWN, test_case.sdl_button, 0, 0), event));
         EXPECT_EQ(event.mouse_button, test_case.expected);
     }
 }
@@ -146,7 +147,8 @@ TEST_F(SDLInputIntakeTest, EachTrackedMouseButtonMapsToTheRightEngineButton)
 TEST_F(SDLInputIntakeTest, MouseButtonDownCarriesTypeAndPosition)
 {
     InputEvent event;
-    ASSERT_TRUE(translateSDLEvent(sdlMouseButtonEvent(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT, 12.5f, 40.0f), event));
+    ASSERT_TRUE(
+        translateSDLEvent(sdlMouseButtonEvent(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT, 12.5f, 40.0f), event));
     EXPECT_EQ(event.type, InputEventType::MouseButtonDown);
     EXPECT_TRUE(VectorsNear(event.mouse_position, {12.5f, 40.0f}, TOLERANCE));
 }
@@ -154,7 +156,8 @@ TEST_F(SDLInputIntakeTest, MouseButtonDownCarriesTypeAndPosition)
 TEST_F(SDLInputIntakeTest, MouseButtonUpCarriesTypeAndPosition)
 {
     InputEvent event;
-    ASSERT_TRUE(translateSDLEvent(sdlMouseButtonEvent(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_RIGHT, 300.0f, 5.0f), event));
+    ASSERT_TRUE(
+        translateSDLEvent(sdlMouseButtonEvent(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_RIGHT, 300.0f, 5.0f), event));
     EXPECT_EQ(event.type, InputEventType::MouseButtonUp);
     EXPECT_EQ(event.mouse_button, MouseButton::Right);
     EXPECT_TRUE(VectorsNear(event.mouse_position, {300.0f, 5.0f}, TOLERANCE));

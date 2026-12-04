@@ -104,13 +104,13 @@ void queueUISound(UIState& ui_state, UISound sound)
     switch (sound)
     {
     case UISound::SpecialClick:
-        ui_state.QueueSoundEffect("ButtonClickMenu");
+        ui_state.queueSoundEffect("ButtonClickMenu");
         break;
     case UISound::Tick:
-        ui_state.QueueSoundEffect("SliderTick");
+        ui_state.queueSoundEffect("SliderTick");
         break;
     case UISound::StandardClick:
-        ui_state.QueueSoundEffect("ButtonClickStandard");
+        ui_state.queueSoundEffect("ButtonClickStandard");
         break;
     }
 }
@@ -226,7 +226,7 @@ std::string previewReadout(const GameState& game_state)
     }
     char text[96];
     std::snprintf(text, sizeof(text), "PREVIEW: %.1f / %.0f s", trajectories.preview_predicted_seconds,
-                  TRAJECTORY_HORIZON_SECONDS);
+                  TRAJECTORY_PREVIEW_HORIZON_SECONDS);
     return text;
 }
 
@@ -365,7 +365,7 @@ void addSandboxUI(DynamoEngine::UIRoot& ui, UIState& ui_state, GameState& game_s
         [&camera_state, &ui_state](int option_index)
         {
             camera_state.visor_view = static_cast<VisorView>(option_index);
-            ui_state.QueueSoundEffect("VisorSwitch");
+            ui_state.queueSoundEffect("VisorSwitch");
         });
     visor_dropdown->setSelectionSource([&camera_state]() { return static_cast<int>(camera_state.visor_view); });
 
@@ -520,13 +520,13 @@ void squeezeIntoBox(std::vector<GravitationalBody>& bodies, const Vector2D& old_
         {
             continue;
         }
-        // previousPosition too: the box bounce judges the side a body is on from it
+        // previous_position too: the box bounce judges the side a body is on from it
         body.position.x_val = clampInsideWalls(body.position.x_val, body.radius, new_min.x_val, new_max.x_val);
         body.position.y_val = clampInsideWalls(body.position.y_val, body.radius, new_min.y_val, new_max.y_val);
-        body.previousPosition.x_val =
-            clampInsideWalls(body.previousPosition.x_val, body.radius, new_min.x_val, new_max.x_val);
-        body.previousPosition.y_val =
-            clampInsideWalls(body.previousPosition.y_val, body.radius, new_min.y_val, new_max.y_val);
+        body.previous_position.x_val =
+            clampInsideWalls(body.previous_position.x_val, body.radius, new_min.x_val, new_max.x_val);
+        body.previous_position.y_val =
+            clampInsideWalls(body.previous_position.y_val, body.radius, new_min.y_val, new_max.y_val);
     }
 }
 

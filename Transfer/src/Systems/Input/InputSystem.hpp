@@ -3,16 +3,10 @@
 #pragma once
 
 // Custom Imports
-#include "Camera/CameraLimits.hpp"
 #include "Camera/CameraState.hpp"
 #include "Core/GameState.hpp"
-#include "Systems/Input/PlayerInput.hpp"
 #include "Core/UIState.hpp"
-#include "Scenes/TransferScenes.hpp"
-#include "Constants/EngineConstants.hpp"
-#include "Constants/GameSystemConstants.hpp"
-#include "Utilities/CustomMathUtilities.hpp"
-#include "Camera/CameraTransform.hpp"
+#include "Systems/Input/PlayerInput.hpp"
 
 // Engine Imports
 #include "DynamoEngine/Input/InputEvent.hpp"
@@ -24,9 +18,6 @@
 #include "DynamoEngine/UI/UIRoot.hpp"
 
 // Standard Library Imports
-#include <algorithm>
-#include <cmath>
-#include <iostream>
 
 // Game-Side Input: reads engine's InputState, lets the current scene's UI take its share first,
 // then turns what's left into Transfer's meaning (camera controls, scene changes, and PlayerInput: ship controls,

@@ -12,8 +12,5 @@ void UILabel::update(float delta_seconds)
     }
 }
 
-void UILabel::draw(UIGeometryBuilder& builder) const
-{
-    builder.addText(m_text, {m_rect.x, m_rect.y});
-}
+void UILabel::draw(UIGeometryBuilder& builder) const { builder.addText(m_text, {m_rect.x, m_rect.y}); }
 } // namespace DynamoEngine

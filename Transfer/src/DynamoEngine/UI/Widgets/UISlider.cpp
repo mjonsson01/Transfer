@@ -25,8 +25,10 @@ namespace DynamoEngine
 SliderMapping SliderMapping::linear(double min_value, double max_value)
 {
     SliderMapping mapping;
-    mapping.to_value = [min_value, max_value](double position) { return min_value + position * (max_value - min_value); };
-    mapping.to_position = [min_value, max_value](double value) { return (value - min_value) / (max_value - min_value); };
+    mapping.to_value = [min_value, max_value](double position)
+    { return min_value + position * (max_value - min_value); };
+    mapping.to_position = [min_value, max_value](double value)
+    { return (value - min_value) / (max_value - min_value); };
     return mapping;
 }
 
@@ -112,15 +114,9 @@ bool UISlider::onMousePressed(Vector2F mouse_position)
     return true;
 }
 
-void UISlider::onMouseDragged(Vector2F mouse_position)
-{
-    moveKnobTo(mouse_position.x_val);
-}
+void UISlider::onMouseDragged(Vector2F mouse_position) { moveKnobTo(mouse_position.x_val); }
 
-void UISlider::onMouseReleased(Vector2F mouse_position, bool released_inside)
-{
-    m_is_dragging = false;
-}
+void UISlider::onMouseReleased(Vector2F mouse_position, bool released_inside) { m_is_dragging = false; }
 
 void UISlider::onMouseHover(Vector2F mouse_position)
 {

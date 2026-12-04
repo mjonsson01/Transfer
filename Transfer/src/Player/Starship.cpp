@@ -1,6 +1,8 @@
 // File: Transfer/src/Player/Starship.cpp
 #include "Starship.hpp"
 
+#include "Systems/Physics/PhysicsConstants.hpp"
+
 #include "DynamoEngine/Constants/GlobalConstants.hpp"
 #include "DynamoEngine/Math/DeterministicMath.hpp"
 
@@ -11,10 +13,11 @@ Starship::~Starship() {}
 DynamoEngine::Vector2D Starship::getPointingVector()
 {
     // rotation = 0 → pointing up (-y), matches your current nose placement
-    return DynamoEngine::Vector2D{DynamoEngine::deterministicSin(m_rotation), -DynamoEngine::deterministicCos(m_rotation)};
+    return DynamoEngine::Vector2D{DynamoEngine::deterministicSin(m_rotation),
+                                  -DynamoEngine::deterministicCos(m_rotation)};
 }
 
-void Starship::buildGeometry(std::vector<StarshipVertex>& starshipVertexBuffer)
+void Starship::buildGeometry(std::vector<StarshipVertex>& starship_vertex_buffer)
 {
     // The sprite is one square of side shipSize (two triangles), centered where the old placeholder box was and
     // rotated around that center. Every corner is sent at its current AND its previous-tick position, so the vertex
@@ -46,9 +49,9 @@ void Starship::buildGeometry(std::vector<StarshipVertex>& starshipVertexBuffer)
         DynamoEngine::Vector2D rotated = rotatedOffset({corner.dx, corner.dy});
         float rotated_dx = float(rotated.x_val);
         float rotated_dy = float(rotated.y_val);
-        starshipVertexBuffer.push_back({center_x + rotated_dx, center_y + rotated_dy, prev_center_x + rotated_dx,
-                                        prev_center_y + rotated_dy, m_ship_size, corner.u, corner.v, 1.0f, 1.0f, 1.0f,
-                                        1.0f});
+        starship_vertex_buffer.push_back({center_x + rotated_dx, center_y + rotated_dy, prev_center_x + rotated_dx,
+                                          prev_center_y + rotated_dy, m_ship_size, corner.u, corner.v, 1.0f, 1.0f, 1.0f,
+                                          1.0f});
     }
 }
 

@@ -231,7 +231,7 @@ TEST_F(UISliderTest, StepSnapsDraggedValues)
 {
     slider->setStep(0.1, 1);
     slider->onMouseDragged({mouseXForPosition(0.37f), 10.0f}); // 0.74 before snapping
-    EXPECT_EQ(slider->value(), 0.7); // exactly the double closest to 0.7, not 7 * 0.1
+    EXPECT_EQ(slider->value(), 0.7);                           // exactly the double closest to 0.7, not 7 * 0.1
     ASSERT_FALSE(values_reported.empty());
     EXPECT_EQ(values_reported.back(), 0.7);
 }

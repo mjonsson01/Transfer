@@ -63,7 +63,7 @@ class UISlider : public UIElement
     double m_position = 0.0;   // 0..1, where the knob is along the track
     double m_step = 0.0;       // 0 = continuous (setStep)
     int m_decimal_places = -1; // -1 = std::to_string's format
-    int m_last_tick = -1;    // the tick mark the knob was last at (for the tick sound)
+    int m_last_tick = -1;      // the tick mark the knob was last at (for the tick sound)
 
     // The knob is highlighted while the cursor is on the knob itself, or while it's being dragged
     bool m_is_knob_hovered = false;

@@ -5,8 +5,8 @@
 #include "Camera/CameraState.hpp"
 #include "DynamoEngine/Math/Vector2.hpp"
 
-inline DynamoEngine::Vector2D screenToWorldCoordinates(const DynamoEngine::Vector2D& screenPoint,
+inline DynamoEngine::Vector2D screenToWorldCoordinates(const DynamoEngine::Vector2D& screen_point,
                                                        const CameraState& camera_state)
 {
-    return (screenPoint / camera_state.zoom) - camera_state.offset;
+    return (screen_point / camera_state.zoom) - camera_state.offset;
 }

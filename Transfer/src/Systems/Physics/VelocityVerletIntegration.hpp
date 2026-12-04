@@ -22,12 +22,12 @@ inline bool includesDebris(BodyGroup group) { return group != BodyGroup::Planets
 //   2. integrateVelocityVerletDrift           move (debris contacts are resolved between 1 and 2)
 //   3. the forces are recomputed at the new positions (PhysicsSystem::recomputeForces)
 //   4. integrateVelocityVerletSecondHalfStep  the other half kick with the new forces
-// Step 2 zeroes every netForce, so step 3 must refill it before step 4 reads it.
+// Step 2 zeroes every net_force, so step 3 must refill it before step 4 reads it.
 // The ship always steps a whole tick (its own functions use PHYSICS_TIME_STEP).
 
-// One body: half the velocity change from its net force (saves it as prevForce). Massless and static bodies skip it.
+// One body: half the velocity change from its net force (saves it as prev_force). Massless and static bodies skip it.
 void applyVelocityVerletFirstHalfKick(GravitationalBody& grav_body, double time_step);
-// One body: a position step with its velocity. Saves previousPosition (where the step started), zeroes netForce.
+// One body: a position step with its velocity. Saves previous_position (where the step started), zeroes net_force.
 void applyVelocityVerletDrift(GravitationalBody& grav_body, double time_step);
 // One body: the other half of the velocity change, from the net force at the new position. Massless and static bodies
 // are left alone.

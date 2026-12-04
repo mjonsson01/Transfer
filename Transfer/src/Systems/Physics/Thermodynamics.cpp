@@ -14,7 +14,7 @@ static_assert(VAPOR_START_TEMPERATURE >= MELT_END_TEMPERATURE, "a body must be f
 
 double restitutionOf(const GravitationalBody& body)
 {
-    if (body.isBounce)
+    if (body.is_bounce)
     {
         return ELASTIC_RESTITUTION; // bounce bodies never soften
     }
@@ -30,7 +30,7 @@ double restitutionOf(const GravitationalBody& body)
 
 void addHeat(GravitationalBody& body, double energy)
 {
-    if (!body.hasThermodynamics || firstWithinEpsilonOfSecond(body.mass, 0.0))
+    if (!body.has_thermodynamics || firstWithinEpsilonOfSecond(body.mass, 0.0))
     {
         return;
     }
@@ -44,7 +44,7 @@ double contactRestitution(const GravitationalBody& a, const GravitationalBody& b
 
 void conductHeat(GravitationalBody& a, GravitationalBody& b, double time_step)
 {
-    if ((!a.hasThermodynamics && !b.hasThermodynamics) || a.isMarkedForDeletion || b.isMarkedForDeletion)
+    if ((!a.has_thermodynamics && !b.has_thermodynamics) || a.is_marked_for_deletion || b.is_marked_for_deletion)
     {
         return;
     }
@@ -58,11 +58,11 @@ void conductHeat(GravitationalBody& a, GravitationalBody& b, double time_step)
     // A body without thermodynamics keeps its temperature: it heats or cools what touches it, like a stove.
     double share = CONDUCTION_SHARE_PER_TICK * time_step * INV_PHYSICS_TIME_STEP;
     double change = share * (b.temperature - a.temperature);
-    if (a.hasThermodynamics)
+    if (a.has_thermodynamics)
     {
         a.temperature += change * m_b / (m_a + m_b);
     }
-    if (b.hasThermodynamics)
+    if (b.has_thermodynamics)
     {
         b.temperature -= change * m_a / (m_a + m_b);
     }
@@ -70,7 +70,7 @@ void conductHeat(GravitationalBody& a, GravitationalBody& b, double time_step)
 
 void coolTowardSpace(GravitationalBody& body)
 {
-    if (!body.hasThermodynamics || body.radius <= 0.0)
+    if (!body.has_thermodynamics || body.radius <= 0.0)
     {
         return;
     }

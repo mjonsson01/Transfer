@@ -3,18 +3,19 @@
 // Custom Imports
 #include "Core/Game.hpp"
 
+#include "Scenes/TransferScenes.hpp"
+
 // Standard Library Imports
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
 
 Game::Game()
-    : game_state(), ui_state(), m_player_input(), inputSystem(), predictionPhysics(), renderSystem(game_state),
-      audioSystem(), scenes(), m_profiler(PROFILER_WINDOW_FRAMES)
+    : m_game_state(), m_ui_state(), m_player_input(), m_input_system(), m_prediction_physics(),
+      m_render_system(m_game_state), m_audio_system(), m_scenes(), m_profiler(PROFILER_WINDOW_FRAMES)
 {
-    addTransferScenes(scenes, ui_state, game_state);
+    addTransferScenes(m_scenes, m_ui_state, m_game_state);
 
     m_profile.input = m_profiler.addSection("Input");
     m_profile.to_physics = m_profiler.addSection("To physics");
@@ -35,56 +36,56 @@ Game::~Game()
 }
 
 // Initializes SDL windows and starts the main game loop
-void Game::StartGame()
+void Game::startGame()
 {
-    // Initialize any other useful game_state variables here.
-    game_state.SetPlaying(true);
-    game_state.getUniverseStateMutable().has_ship = RUN_GAME_WITH_PLAYER_SHIP;
+    // Initialize any other useful m_game_state variables here.
+    m_game_state.setPlaying(true);
+    m_game_state.getUniverseStateMutable().has_ship = RUN_GAME_WITH_PLAYER_SHIP;
     setUpWorldEdges();
 
     // Default to starting in the level scene since other scenes are not
     // implemented yet.
 
-    scenes.requestSwitch(TransferScene::StartMenu);
-    // scenes.requestSwitch(TransferScene::TestVisual);
-    scenes.applyPendingSwitch(); // start there right away, before the first frame
-    ui_state.setPlaySoundEffects(true);
-    ui_state.setPlayMusic(true);
-    // ui_state.setRequestedMusicMode(MusicMode::TITLE_THEME);
-    ui_state.setRequestedMusicMode(MusicMode::MAIN_SHUFFLE);
+    m_scenes.requestSwitch(TransferScene::StartMenu);
+    // m_scenes.requestSwitch(TransferScene::TestVisual);
+    m_scenes.applyPendingSwitch(); // start there right away, before the first frame
+    m_ui_state.setPlaySoundEffects(true);
+    m_ui_state.setPlayMusic(true);
+    // m_ui_state.setRequestedMusicMode(MusicMode::TitleTheme);
+    m_ui_state.setRequestedMusicMode(MusicMode::MainShuffle);
     // The simulation runs on its own thread from here on, starting from the universe set up above
-    m_physics_thread.start(game_state.getUniverseState());
+    m_physics_thread.start(m_game_state.getUniverseState());
     // Start the main game loop
-    Game::Run();
+    Game::run();
 
     // End the game and clean up resources after exiting the loop
-    Game::EndGame();
+    Game::endGame();
 }
 // The world's edges: the star field's extent, centered where the star field is (the screen's center at zoom 1).
 // Runs after the RenderSystem measured the display (it sizes the star field). The camera can't pan past them; the
 // test scene can make them reflective walls (REFLECTIVE_WORLD_WALLS) while it is active.
 void Game::setUpWorldEdges()
 {
-    const CameraState& camera_state = game_state.getCameraState();
+    const CameraState& camera_state = m_game_state.getCameraState();
     const DynamoEngine::Vector2D center = {SCREEN_WIDTH / 2.0, SCREEN_HEIGHT / 2.0};
     const DynamoEngine::Vector2D half_size = {camera_state.max_display_width / (2.0 * MIN_ZOOM),
                                               camera_state.max_display_height / (2.0 * MIN_ZOOM)};
-    UniverseState& universe_state = game_state.getUniverseStateMutable();
+    UniverseState& universe_state = m_game_state.getUniverseStateMutable();
     universe_state.world_min_corner = center - half_size;
     universe_state.world_max_corner = center + half_size;
     universe_state.reflective_walls = false;
 }
 
 // Tears down the 'systems' and cleans up allocated resources.
-void Game::EndGame()
+void Game::endGame()
 {
     m_physics_thread.stop(); // first: it finishes its tick and ends before anything else is torn down
-    inputSystem.cleanUp();
-    audioSystem.cleanUp();
-    predictionPhysics.cleanUp();
-    renderSystem.cleanUp();
+    m_input_system.cleanUp();
+    m_audio_system.cleanUp();
+    m_prediction_physics.cleanUp();
+    m_render_system.cleanUp();
 }
-void Game::Run()
+void Game::run()
 {
     // High-resolution frequency (ticks per second)
     const Uint64 perf_freq = SDL_GetPerformanceFrequency();
@@ -95,7 +96,7 @@ void Game::Run()
     // Accumulators
     float fps_time_accumulator = 0.0f;
     float current_fps = (float)TARGET_FPS;
-    while (game_state.IsPlaying())
+    while (m_game_state.isPlaying())
     {
         Uint64 frame_start = SDL_GetPerformanceCounter();
         float frame_seconds = (float)(frame_start - last_frame_start_tick) / perf_freq; // how long the last frame took
@@ -105,8 +106,8 @@ void Game::Run()
 
         // 1. Input
         Uint64 input_start = SDL_GetPerformanceCounter();
-        Game::ProcessInput(frame_seconds);
-        if (!game_state.IsPlaying())
+        Game::processInput(frame_seconds);
+        if (!m_game_state.isPlaying())
             break;
         Uint64 input_end = SDL_GetPerformanceCounter();
         m_profiler.record(m_profile.input, DynamoEngine::FrameProfiler::millisecondsBetween(input_start, input_end));
@@ -120,7 +121,7 @@ void Game::Run()
 
         // 3. Audio
         Uint64 audio_start = SDL_GetPerformanceCounter();
-        Game::PlayAudio();
+        Game::playAudio();
         Uint64 audio_end = SDL_GetPerformanceCounter();
         m_profiler.record(m_profile.audio, DynamoEngine::FrameProfiler::millisecondsBetween(audio_start, audio_end));
 
@@ -130,41 +131,41 @@ void Game::Run()
         Uint64 from_physics_end = SDL_GetPerformanceCounter();
         m_profiler.record(m_profile.from_physics,
                           DynamoEngine::FrameProfiler::millisecondsBetween(from_physics_start, from_physics_end));
-        const bool runs_simulation = scenes.currentScene().settings().runs_simulation;
+        const bool runs_simulation = m_scenes.currentScene().settings().runs_simulation;
 
         // 5. Planning mode's trajectory lines: once per frame in REAL time (they grow while the simulation is stopped)
         Uint64 trajectories_start = SDL_GetPerformanceCounter();
         // (While planning, W/S still move the throttle: the physics thread does that, and the copy shows it)
         if (runs_simulation)
         {
-            predictionPhysics.updateTrajectories(frame_seconds, game_state.getUniverseState(), m_player_input,
-                                                 game_state.getTrajectoriesMutable(), ui_state);
+            m_prediction_physics.updateTrajectories(frame_seconds, m_game_state.getUniverseState(), m_player_input,
+                                                    m_game_state.getTrajectoriesMutable(), m_ui_state);
         }
         Uint64 trajectories_end = SDL_GetPerformanceCounter();
         m_profiler.record(m_profile.trajectories,
                           DynamoEngine::FrameProfiler::millisecondsBetween(trajectories_start, trajectories_end));
 
-        // 6. Rendering. Bodies are drawn between where they started and ended the copy's last tick (previousPosition
+        // 6. Rendering. Bodies are drawn between where they started and ended the copy's last tick (previous_position
         //    and position), `alpha` of the way: how far into the next tick real time has got since the copy was
         //    published, at the speed the simulation is really running. Time stopped: the end of the tick.
         float alpha = 1.0f;
-        const double effective_speed = ui_state.getEffectiveSimulationSpeed();
-        if (runs_simulation && !ui_state.getIsPlanning() && effective_speed > 0.0)
+        const double effective_speed = m_ui_state.getEffectiveSimulationSpeed();
+        if (runs_simulation && !m_ui_state.getIsPlanning() && effective_speed > 0.0)
         {
             double seconds_since_publish = static_cast<double>(SDL_GetPerformanceCounter() - m_universe_publish_time) /
                                            static_cast<double>(perf_freq);
             double ticks_since_publish = seconds_since_publish * effective_speed / PHYSICS_TIME_STEP;
             alpha = static_cast<float>(std::clamp(ticks_since_publish, 0.0, 1.0));
         }
-        game_state.setAlpha(alpha);
+        m_game_state.setAlpha(alpha);
 
         Uint64 render_start = SDL_GetPerformanceCounter();
-        Game::RenderFrame();
+        Game::renderFrame();
         Uint64 render_end = SDL_GetPerformanceCounter();
         m_profiler.record(m_profile.render, DynamoEngine::FrameProfiler::millisecondsBetween(render_start, render_end));
 
         // Scene switches requested this frame (buttons, Esc) happen here, once nothing is using the old scene
-        scenes.applyPendingSwitch();
+        m_scenes.applyPendingSwitch();
         Uint64 work_end = SDL_GetPerformanceCounter();
         m_profiler.record(m_profile.frame_work,
                           DynamoEngine::FrameProfiler::millisecondsBetween(frame_start, work_end));
@@ -264,9 +265,9 @@ void Game::publishProfilerReport()
     m_frames_behind_in_window = 0;
 
     std::vector<std::string> lines =
-        profilerReportLines("Frame (ms)", m_profiler.report(), game_state.getUniverseState(), m_ticks_line);
-    ui_state.setFrameProfilerLines(fitToOverlay(lines));
-    if (ui_state.getProfilerOverlay() == ProfilerOverlay::Frame)
+        profilerReportLines("Frame (ms)", m_profiler.report(), m_game_state.getUniverseState(), m_ticks_line);
+    m_ui_state.setFrameProfilerLines(fitToOverlay(lines));
+    if (m_ui_state.getProfilerOverlay() == ProfilerOverlay::Frame)
     {
         printProfilerLines(lines, m_profiler.windowFrames(), "frames");
     }
@@ -275,9 +276,9 @@ void Game::publishProfilerReport()
 void Game::publishPhysicsProfilerReport()
 {
     std::vector<std::string> lines =
-        profilerReportLines("Physics/tick (ms)", m_physics_report, game_state.getUniverseState(), m_ticks_line);
-    ui_state.setPhysicsProfilerLines(fitToOverlay(lines));
-    if (ui_state.getProfilerOverlay() == ProfilerOverlay::Physics)
+        profilerReportLines("Physics/tick (ms)", m_physics_report, m_game_state.getUniverseState(), m_ticks_line);
+    m_ui_state.setPhysicsProfilerLines(fitToOverlay(lines));
+    if (m_ui_state.getProfilerOverlay() == ProfilerOverlay::Physics)
     {
         printProfilerLines(lines, PROFILER_WINDOW_FRAMES, "ticks");
     }
@@ -285,16 +286,16 @@ void Game::publishPhysicsProfilerReport()
 
 // --------- DISPATCH TO SYSTEM METHODS --------- //
 
-void Game::ProcessInput(float frame_seconds)
+void Game::processInput(float frame_seconds)
 {
     // Dispatch to Input System (which gives the current scene's UI the first look)
-    inputSystem.processSystemInputFrame(game_state, ui_state, scenes, m_player_input, frame_seconds);
+    m_input_system.processSystemInputFrame(m_game_state, m_ui_state, m_scenes, m_player_input, frame_seconds);
 }
 
 void Game::sendRequestsToPhysics()
 {
     // Edits the scenes queued (e.g. the test scene's collision box), in the order they were queued
-    std::vector<std::function<void(UniverseState&)>>& edits = game_state.pendingUniverseEdits();
+    std::vector<std::function<void(UniverseState&)>>& edits = m_game_state.pendingUniverseEdits();
     for (std::function<void(UniverseState&)>& edit : edits)
     {
         m_physics_thread.queueUniverseEdit(std::move(edit));
@@ -305,21 +306,21 @@ void Game::sendRequestsToPhysics()
     const PlayerCommands& commands = m_player_input.commands;
     if (commands.spawn || commands.undo_newest_spawn || commands.clear_all_bodies)
     {
-        m_physics_thread.queueSpawnCommands(m_player_input, ui_state.spawnSettings());
+        m_physics_thread.queueSpawnCommands(m_player_input, m_ui_state.spawnSettings());
     }
 
     PhysicsThread::FrameRequest request;
     request.ship_controls = m_player_input.ship;
-    request.speed = ui_state.getTimeScaleFactor();
-    request.is_planning = ui_state.getIsPlanning();
-    request.runs_simulation = scenes.currentScene().settings().runs_simulation;
+    request.speed = m_ui_state.getTimeScaleFactor();
+    request.is_planning = m_ui_state.getIsPlanning();
+    request.runs_simulation = m_scenes.currentScene().settings().runs_simulation;
     m_physics_thread.sendFrameRequest(request);
 }
 
 void Game::takeUniverseFromPhysics()
 {
     PhysicsThread::Handoff handoff;
-    if (!m_physics_thread.takeNewestUniverse(game_state.getUniverseStateMutable(), handoff))
+    if (!m_physics_thread.takeNewestUniverse(m_game_state.getUniverseStateMutable(), handoff))
     {
         return; // nothing newer yet: keep drawing the copy we have
     }
@@ -331,73 +332,73 @@ void Game::takeUniverseFromPhysics()
     {
         m_frames_behind_in_window += 1;
     }
-    ui_state.setEffectiveSimulationSpeed(handoff.effective_speed);
+    m_ui_state.setEffectiveSimulationSpeed(handoff.effective_speed);
     if (handoff.has_new_profiler_report)
     {
         m_physics_report = std::move(handoff.profiler_report);
         Game::publishPhysicsProfilerReport();
     }
 }
-void Game::RenderFrame()
+void Game::renderFrame()
 {
     // Dispatch to Render System -- renders the current scene's UI as well.
-    renderSystem.renderFullFrame(game_state, ui_state, m_player_input, scenes.currentScene());
+    m_render_system.renderFullFrame(m_game_state, m_ui_state, m_player_input, m_scenes.currentScene());
 }
 
-void Game::PlayAudio() { audioSystem.ProcessSystemAudioFrame(game_state, ui_state); }
+void Game::playAudio() { m_audio_system.processSystemAudioFrame(m_game_state, m_ui_state); }
 // --------- UTILITY METHODS FOR FPS --------- //
 void Game::updateFPS(Uint64 render_end, Uint64 last_render, float& fps_accumulator, float& current_fps)
 {
     static const Uint64 perf_freq = SDL_GetPerformanceFrequency();
 
     // Calculate the duration of this specific frame in seconds
-    float frameTimeSeconds = (float)(render_end - last_render) / perf_freq;
+    float frame_time_seconds = (float)(render_end - last_render) / perf_freq;
 
     // Accumulate the time in milliseconds for the update interval logic
-    fps_accumulator += (frameTimeSeconds * 1000.0f);
+    fps_accumulator += (frame_time_seconds * 1000.0f);
 
     // Update the average FPS every FPS_UPDATE_DELTA_MS (e.g., 500ms)
     if (fps_accumulator >= FPS_UPDATE_DELTA_MS)
     {
         // Avoid division by zero; cap minimum frame time to 1 microsecond
-        float safe_frame_time = std::max(frameTimeSeconds, 0.000001f);
-        float instantFPS = 1.0f / safe_frame_time;
+        float safe_frame_time = std::max(frame_time_seconds, 0.000001f);
+        float instant_fps = 1.0f / safe_frame_time;
 
         // Exponential moving average for smoothing
-        current_fps = (0.9f * current_fps) + (0.1f * instantFPS);
+        current_fps = (0.9f * current_fps) + (0.1f * instant_fps);
 
         // Clamp for stability (prevents massive spikes from affecting the UI)
         float target_fps_max = static_cast<float>(TARGET_FPS) * 1.1f;
         current_fps = std::min(current_fps, target_fps_max);
 
-        ui_state.setFPS(current_fps);
+        m_ui_state.setFPS(current_fps);
         fps_accumulator = 0.0f;
     }
 }
-void Game::limitFrameRate(Uint64 renderStart, Uint64 render_end, Uint64 perfFreq)
+void Game::limitFrameRate(Uint64 render_start, Uint64 render_end, Uint64 perf_freq)
 {
     // 1. Calculate how many ticks our target frame duration is
-    // (1.0 / TARGET_FPS) * perfFreq
-    const Uint64 targetTicksPerFrame = perfFreq / TARGET_FPS;
+    // (1.0 / TARGET_FPS) * perf_freq
+    const Uint64 target_ticks_per_frame = perf_freq / TARGET_FPS;
 
-    Uint64 frameTicks = render_end - renderStart;
+    Uint64 frame_ticks = render_end - render_start;
 
-    if (frameTicks < targetTicksPerFrame)
+    if (frame_ticks < target_ticks_per_frame)
     {
-        Uint64 ticksToWait = targetTicksPerFrame - frameTicks;
+        Uint64 ticks_to_wait = target_ticks_per_frame - frame_ticks;
 
         // 2. Convert ticks to milliseconds for SDL_Delay
         // We subtract 1ms to avoid oversleeping (SDL_Delay is imprecise)
-        uint32_t msToWait = (uint32_t)((ticksToWait * 1000) / perfFreq);
+        uint32_t ms_to_wait = (uint32_t)((ticks_to_wait * 1000) / perf_freq);
 
-        if (msToWait > 1)
+        if (ms_to_wait > 1)
         {
-            SDL_Delay(msToWait - 1);
+            SDL_Delay(ms_to_wait - 1);
         }
 
         // 3. Busy-wait for the remaining sub-millisecond precision
         // This ensures we hit the exact target tick
-        while (SDL_GetPerformanceCounter() - renderStart < targetTicksPerFrame)
+        while (SDL_GetPerformanceCounter() - render_start < target_ticks_per_frame)
         {
             // Do nothing, just wait out the remaining microseconds
         }

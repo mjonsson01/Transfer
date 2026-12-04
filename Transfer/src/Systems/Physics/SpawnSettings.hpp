@@ -25,27 +25,27 @@ struct SpawnSettings
     double radius = 0.0;
     double mass = 0.0;
 
-    // Force-static (GravitationalBody::isForceStatic): never pulled by gravity, an immovable wall in bounces, keeps its
-    // velocity forever, and only ever absorbs much lighter bodies. Clusters ignore this setting
+    // Force-static (GravitationalBody::is_force_static): never pulled by gravity, an immovable wall in bounces, keeps
+    // its velocity forever, and only ever absorbs much lighter bodies. Clusters ignore this setting
     bool is_force_static = false;
-    // May shatter into debris when hit hard enough (GravitationalBody::isShatterable). Planets only: particles never
+    // May shatter into debris when hit hard enough (GravitationalBody::is_shatterable). Planets only: particles never
     // shatter.
     bool is_shatterable = true;
 
-    // May be absorbed by a much heavier body (GravitationalBody::isAccretable). For a cluster: every particle.
+    // May be absorbed by a much heavier body (GravitationalBody::is_accretable). For a cluster: every particle.
     bool is_accretable = true;
 
-    // Only ever bounces: never shatters, absorbs or gets absorbed, whatever it hits (GravitationalBody::isBounce).
+    // Only ever bounces: never shatters, absorbs or gets absorbed, whatever it hits (GravitationalBody::is_bounce).
     // For a cluster: every particle.
     bool is_bounce = false;
 
     // A ghost passes through everything (planets, debris, the ship) but still pulls and is pulled by gravity
-    // (GravitationalBody::isCollidable = false). For a cluster: every particle.
+    // (GravitationalBody::is_collidable = false). For a cluster: every particle.
     bool is_ghost = false;
 
     // The temperature slider: what it starts at, in K. For a cluster: every particle.
     double temperature = SPAWN_TEMPERATURE;
-    // Its temperature can change (GravitationalBody::hasThermodynamics). For a cluster: every particle.
+    // Its temperature can change (GravitationalBody::has_thermodynamics). For a cluster: every particle.
     bool has_thermodynamics = false;
 
     // Switches one on/off setting (the spawn panel's checkboxes all go through here). Switching one ON switches off
