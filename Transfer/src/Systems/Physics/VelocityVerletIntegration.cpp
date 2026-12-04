@@ -31,14 +31,21 @@ void applyVelocityVerletSecondHalfStep(GravitationalBody& grav_body, double time
     }
 }
 
-void integrateVelocityVerletFirstHalfKick(UniverseState& universe_state, BodyGroup group, double time_step)
+void integrateVelocityVerletFirstHalfKick(UniverseState& universe_state, BodyGroup group, double time_step,
+                                          DynamoEngine::WorkerPool& workers)
 {
     if (includesDebris(group))
     {
-        for (GravitationalBody& particle : universe_state.particles)
+        std::vector<GravitationalBody>& particles = universe_state.particles;
+        // Each particle only changes itself, so the particles can be split between threads in any way
+        auto kickParticles = [&](size_t begin, size_t end)
         {
-            applyVelocityVerletFirstHalfKick(particle, time_step);
-        }
+            for (size_t i = begin; i < end; ++i)
+            {
+                applyVelocityVerletFirstHalfKick(particles[i], time_step);
+            }
+        };
+        workers.runInChunks(particles.size(), kickParticles);
     }
     if (includesPlanetsAndShip(group))
     {
@@ -49,14 +56,20 @@ void integrateVelocityVerletFirstHalfKick(UniverseState& universe_state, BodyGro
     }
 }
 
-void integrateVelocityVerletDrift(UniverseState& universe_state, BodyGroup group, double time_step)
+void integrateVelocityVerletDrift(UniverseState& universe_state, BodyGroup group, double time_step,
+                                  DynamoEngine::WorkerPool& workers)
 {
     if (includesDebris(group))
     {
-        for (GravitationalBody& particle : universe_state.particles)
+        std::vector<GravitationalBody>& particles = universe_state.particles;
+        auto moveParticles = [&](size_t begin, size_t end)
         {
-            applyVelocityVerletDrift(particle, time_step);
-        }
+            for (size_t i = begin; i < end; ++i)
+            {
+                applyVelocityVerletDrift(particles[i], time_step);
+            }
+        };
+        workers.runInChunks(particles.size(), moveParticles);
     }
     if (includesPlanetsAndShip(group))
     {
@@ -71,14 +84,20 @@ void integrateVelocityVerletDrift(UniverseState& universe_state, BodyGroup group
     }
 }
 
-void integrateVelocityVerletSecondHalfStep(UniverseState& universe_state, BodyGroup group, double time_step)
+void integrateVelocityVerletSecondHalfStep(UniverseState& universe_state, BodyGroup group, double time_step,
+                                           DynamoEngine::WorkerPool& workers)
 {
     if (includesDebris(group))
     {
-        for (GravitationalBody& particle : universe_state.particles)
+        std::vector<GravitationalBody>& particles = universe_state.particles;
+        auto kickParticles = [&](size_t begin, size_t end)
         {
-            applyVelocityVerletSecondHalfStep(particle, time_step);
-        }
+            for (size_t i = begin; i < end; ++i)
+            {
+                applyVelocityVerletSecondHalfStep(particles[i], time_step);
+            }
+        };
+        workers.runInChunks(particles.size(), kickParticles);
     }
     if (includesPlanetsAndShip(group))
     {

@@ -21,7 +21,7 @@ static uint64_t bodyRandomKey(const UniverseState& universe_state, const Gravita
     return key;
 }
 
-PhysicsSystem::PhysicsSystem() : m_profiler(PROFILER_WINDOW_FRAMES)
+PhysicsSystem::PhysicsSystem() : m_profiler(PROFILER_WINDOW_FRAMES), m_worker_pool(PHYSICS_HELPER_THREADS)
 {
     // The F5 overlay's rows, in this order
     m_profile.planet_collisions = m_profiler.addSection("Coll: planets");
@@ -108,7 +108,7 @@ void PhysicsSystem::integrateStep(UniverseState& universe_state, BodyGroup group
 {
     {
         DynamoEngine::ProfileScope timer(m_profiler, m_profile.verlet, m_profiling_real_tick);
-        integrateVelocityVerletFirstHalfKick(universe_state, group, time_step);
+        integrateVelocityVerletFirstHalfKick(universe_state, group, time_step, m_worker_pool);
     }
     // Between the kick and the move: contacts then cancel the speed gravity just added, instead of letting the move
     // push resting debris into each other
@@ -119,12 +119,12 @@ void PhysicsSystem::integrateStep(UniverseState& universe_state, BodyGroup group
     }
     {
         DynamoEngine::ProfileScope timer(m_profiler, m_profile.verlet, m_profiling_real_tick);
-        integrateVelocityVerletDrift(universe_state, group, time_step);
+        integrateVelocityVerletDrift(universe_state, group, time_step, m_worker_pool);
     }
     recomputeForces(universe_state, group);
     {
         DynamoEngine::ProfileScope timer(m_profiler, m_profile.verlet, m_profiling_real_tick); // adds to the same row
-        integrateVelocityVerletSecondHalfStep(universe_state, group, time_step);
+        integrateVelocityVerletSecondHalfStep(universe_state, group, time_step, m_worker_pool);
     }
     bounceOffWorldWalls(universe_state, group); // walls are part of motion, so the trajectory predictions bounce too
     bounceOffCollisionBox(universe_state, BoxSides::StartOfStep, group);
@@ -158,13 +158,19 @@ static void bounceInsideWalls(double& position, double& velocity, double radius,
 }
 
 static void bounceListInsideWalls(std::vector<GravitationalBody>& bodies, const DynamoEngine::Vector2D& low,
-                                  const DynamoEngine::Vector2D& high)
+                                  const DynamoEngine::Vector2D& high, DynamoEngine::WorkerPool& workers)
 {
-    for (GravitationalBody& body : bodies)
+    // Each body only changes itself, so the bodies can be split between threads in any way
+    auto bounceBodies = [&](size_t begin, size_t end)
     {
-        bounceInsideWalls(body.position.x_val, body.velocity.x_val, body.radius, low.x_val, high.x_val);
-        bounceInsideWalls(body.position.y_val, body.velocity.y_val, body.radius, low.y_val, high.y_val);
-    }
+        for (size_t i = begin; i < end; ++i)
+        {
+            GravitationalBody& body = bodies[i];
+            bounceInsideWalls(body.position.x_val, body.velocity.x_val, body.radius, low.x_val, high.x_val);
+            bounceInsideWalls(body.position.y_val, body.velocity.y_val, body.radius, low.y_val, high.y_val);
+        }
+    };
+    workers.runInChunks(bodies.size(), bounceBodies);
 }
 
 void PhysicsSystem::bounceOffWorldWalls(UniverseState& universe_state, BodyGroup group)
@@ -178,7 +184,7 @@ void PhysicsSystem::bounceOffWorldWalls(UniverseState& universe_state, BodyGroup
     const DynamoEngine::Vector2D& high = universe_state.world_max_corner;
     if (includesPlanetsAndShip(group))
     {
-        bounceListInsideWalls(universe_state.macro_bodies, low, high);
+        bounceListInsideWalls(universe_state.macro_bodies, low, high, m_worker_pool);
         if (universe_state.has_ship)
         {
             universe_state.ship.bounceInsideWalls(low, high, WALL_RESTITUTION);
@@ -186,7 +192,7 @@ void PhysicsSystem::bounceOffWorldWalls(UniverseState& universe_state, BodyGroup
     }
     if (includesDebris(group))
     {
-        bounceListInsideWalls(universe_state.particles, low, high);
+        bounceListInsideWalls(universe_state.particles, low, high, m_worker_pool);
     }
 }
 
@@ -250,28 +256,40 @@ void PhysicsSystem::rememberCollisionBoxSides(const UniverseState& universe_stat
     {
         m_box_sides_macro_bodies.push_back(body.position);
     }
-    for (const GravitationalBody& body : universe_state.particles)
+    const std::vector<GravitationalBody>& particles = universe_state.particles;
+    m_box_sides_particles.resize(particles.size());
+    auto rememberParticleSides = [&](size_t begin, size_t end)
     {
-        m_box_sides_particles.push_back(body.position);
-    }
+        for (size_t i = begin; i < end; ++i)
+        {
+            m_box_sides_particles[i] = particles[i].position;
+        }
+    };
+    m_worker_pool.runInChunks(particles.size(), rememberParticleSides);
 }
 
 // Each body against the box, judged from `remembered` (BeforeCollisions) or from its previousPosition (StartOfStep).
 // Bodies added since the sides were remembered (new debris) are judged from where they are.
 static void bounceListOffBox(std::vector<GravitationalBody>& bodies,
                              const std::vector<DynamoEngine::Vector2D>& remembered, bool use_remembered,
-                             const DynamoEngine::Vector2D& box_min, const DynamoEngine::Vector2D& box_max)
+                             const DynamoEngine::Vector2D& box_min, const DynamoEngine::Vector2D& box_max,
+                             DynamoEngine::WorkerPool& workers)
 {
-    for (size_t i = 0; i < bodies.size(); ++i)
+    // Each body only changes itself, so the bodies can be split between threads in any way
+    auto bounceBodies = [&](size_t begin, size_t end)
     {
-        GravitationalBody& body = bodies[i];
-        DynamoEngine::Vector2D side_reference = body.previousPosition;
-        if (use_remembered)
+        for (size_t i = begin; i < end; ++i)
         {
-            side_reference = (i < remembered.size()) ? remembered[i] : body.position;
+            GravitationalBody& body = bodies[i];
+            DynamoEngine::Vector2D side_reference = body.previousPosition;
+            if (use_remembered)
+            {
+                side_reference = (i < remembered.size()) ? remembered[i] : body.position;
+            }
+            bounceOffBox(body.position, body.velocity, side_reference, body.radius, box_min, box_max);
         }
-        bounceOffBox(body.position, body.velocity, side_reference, body.radius, box_min, box_max);
-    }
+    };
+    workers.runInChunks(bodies.size(), bounceBodies);
 }
 
 void PhysicsSystem::bounceOffCollisionBox(UniverseState& universe_state, BoxSides sides, BodyGroup group)
@@ -286,7 +304,8 @@ void PhysicsSystem::bounceOffCollisionBox(UniverseState& universe_state, BoxSide
     const bool use_remembered = (sides == BoxSides::BeforeCollisions);
     if (includesPlanetsAndShip(group))
     {
-        bounceListOffBox(universe_state.macro_bodies, m_box_sides_macro_bodies, use_remembered, box_min, box_max);
+        bounceListOffBox(universe_state.macro_bodies, m_box_sides_macro_bodies, use_remembered, box_min, box_max,
+                         m_worker_pool);
         if (universe_state.has_ship)
         {
             universe_state.ship.bounceOffBox(box_min, box_max, WALL_RESTITUTION);
@@ -294,7 +313,8 @@ void PhysicsSystem::bounceOffCollisionBox(UniverseState& universe_state, BoxSide
     }
     if (includesDebris(group))
     {
-        bounceListOffBox(universe_state.particles, m_box_sides_particles, use_remembered, box_min, box_max);
+        bounceListOffBox(universe_state.particles, m_box_sides_particles, use_remembered, box_min, box_max,
+                         m_worker_pool);
     }
 }
 
@@ -1092,17 +1112,25 @@ void PhysicsSystem::addGravityOnPlanets(UniverseState& universe_state)
 void PhysicsSystem::addGravityOnDebris(UniverseState& universe_state)
 {
     DynamoEngine::ProfileScope timer(m_profiler, m_profile.debris_planet_gravity, m_profiling_real_tick);
-    for (GravitationalBody& particle : universe_state.particles)
+    std::vector<GravitationalBody>& particles = universe_state.particles;
+    const std::vector<GravitationalBody>& planets = universe_state.macro_bodies;
+    // Each particle only changes its own netForce, so the particles can be split between threads in any way
+    auto addPlanetGravityToParticles = [&](size_t begin, size_t end)
     {
-        if (particle.isForceStatic)
+        for (size_t i = begin; i < end; ++i)
         {
-            continue;
+            GravitationalBody& particle = particles[i];
+            if (particle.isForceStatic)
+            {
+                continue;
+            }
+            for (const GravitationalBody& planet : planets)
+            {
+                particle.netForce += gravityForce(particle, planet);
+            }
         }
-        for (const GravitationalBody& planet : universe_state.macro_bodies)
-        {
-            particle.netForce += gravityForce(particle, planet);
-        }
-    }
+    };
+    m_worker_pool.runInChunks(particles.size(), addPlanetGravityToParticles);
     // Debris-debris gravity stays off: every pair is O(n^2) (a grid method is planned instead)
 }
 

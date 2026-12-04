@@ -685,6 +685,44 @@ step = walkthrough, starting with the tracer class header.**
   9,600 particles 2.36-2.52 ms/tick and 12,000 3.31-3.50 ms/tick on f174b8c, ec2ab84 (FMA off and on) and 7ff3db6:
   all within noise, so neither -ffp-contract=off nor the substep loop costs anything. The physics thread holds a true
   3x up to ~10.5k particles in that scene (one core: 360 ticks/s x ms per tick); thread QoS made no difference.
+- **100K BENCHMARK + PER-BODY LOOPS THREADED (2026-12-03, uncommitted).** Marco's name for scorecard scene C is now
+  "the compacted fluid collision case" (never "the 590 case"); it is his primary density benchmark.
+  New harness Notes/drafts/Harnesses/compacted_fluid_benchmark_harness.cpp (run_compacted_fluid_benchmark.sh): F5
+  rows, publish copy, fastest speed, candidates/touching per particle, checksum of every particle.
+  Single thread (7b50736), ms per tick: 4,800 = 1.22 (pairs 1.10); 25,600 = 13.9 (pairs 13.3); 99,200 (budget cap)
+  = 106-109 (pairs 103-107 = 97%). 1x needs <= 8.33 ms. Publish copy at 99,200: 0.19 ms per publish (13.6 MB, 144
+  bytes per body) = ~1% of the physics thread: the "slim publish list" is NOT a performance item.
+  Step 2 = DynamoEngine/Threading/WorkerPool (runInChunks; < 4,096 items per chunk stays on the calling thread) +
+  PHYSICS_HELPER_THREADS = 3; Verlet (3 loops), addGravityOnDebris, bounceListInsideWalls, bounceListOffBox,
+  rememberCollisionBoxSides go through it. Bit-identical: determinism check, contact_identity, universe_refactor and
+  the benchmark checksums at 25.6k/99.2k all equal 7b50736. At 99,200 those loops went 1.46 -> 0.64 ms; the whole
+  tick doesn't move (pair pass noise is +-1.5 ms).
+  KEY FINDING: the pile collapses. Touching per particle 10.7 (4.8k) / 35.9 (25.6k) / 100.5 (99.2k), mean overlap
+  34% at every size (= what randomly placed points give: contacts barely keep particles apart). Cost per touching
+  pair FALLS with size (43 / 29 / 21 ns) and candidates per touching pair stay 2.8 (the grid is optimal for equal
+  sizes): the growth is all contacts per particle, not memory or the grid. Rigid-ish packing (~6 touching) at 99.2k
+  would be ~0.3 M pairs instead of 5 M: the separation fix is the big lever, then threading the pair pass (step 3).
+  Benchmark sped up 10 min -> ~45 s: one cluster per tick, 3 s compaction, 1 s measured, counts 25k + 100k only.
+  SEPARATION FIX, FIRST ATTEMPT (uncommitted, Marco to judge): DEBRIS_SUPPORT_MASS_SCALE = 4 (PhysicsConstants.hpp)
+  + largerBodyDepthAlongGravity (PhysicsSystem.cpp): in the debris-debris position push, the particle further along
+  gravity counts as up to 4x heavier. Position push only; the velocity bounce is unchanged, so momentum stays exact.
+  Results change (new determinism references needed if kept). Before -> after, ms per tick: 25.6k 11.6 -> 7.8
+  (1.07x; pairs 11.1 -> 7.3); 99.2k 106 -> 45 (pairs 104 -> 43). Touching per particle ~34 -> ~10 (25.6k), ~96 ->
+  ~15 (99.2k). BUT the pile got hotter (1.5 -> 2.5 diameters moved per tick) and mean overlap stays 34%: lifting
+  the upper particle more raises the pair's center of mass each tick (energy in), and its velocity still points
+  down, so it falls back into overlap. Also tried with it: DEBRIS_SORT_INTERVAL_TICKS 8 -> 1 = 25.6k 6.66 ms
+  (1.25x), 99.2k 39.8 ms (the hotter pile scrambles the order faster; sort costs 0.3 / 1.6 ms). Left at 8.
+  Marco ran it: "basically looks like it's boiling", faster but wants a smoother look (look first, scorecard later).
+  SLOW-CONTACT RULE (uncommitted, Marco's idea): ELASTIC_RESTITUTION 0.98 -> 0.96; SLOW_CONTACT_RESTITUTION 0.2
+  (true restitution) for contacts closing slower than SLOW_CONTACT_GRAVITY_TICKS (2) ticks of the body's gravity,
+  in the debris/planet contact, the one-static contact and the walls/box (slowContactSpeed, wallRestitution).
+  Benchmark: scale 4 -> 25.6k 11.6 ms (touching 18, movement 1.86); 99.2k 65 ms (touching 35, movement 2.6 = no
+  calmer). Scale 1 -> COLLAPSE: touching 213 / 689 per particle, 60 / 623 ms, movement 0.9 / 0.7. Ticks 1 ~ ticks 2.
+  Lesson: the pile is held up by its own bouncing; cooling it crushes it unless something else carries the weight
+  (only the mass-scaled push does, and its free lift heats it). One pass of position pushes can't carry a deep pile.
+  [BOTH REVERTED, Marco: 'we are getting carried away fixing a fluid case that is not the typical use case'. Kept:
+  the thread pool, ELASTIC_RESTITUTION 0.96 (his value). Next: discuss general fluid-solver options; the target is
+  planet collisions of mixed sizes/masses at much higher particle density so they look liquid.]
 - **NEXT SESSION (Marco, 2026-11-30): at least a second physics thread, aiming for 100k particles at 1x speed.** This
   branch (PhysicsDensityUpgrades) is ONLY for density work. Candidates already on the list: staggered/pipelined
   threads (PHYSICS_REQUIREMENTS.md "To build / try") and cell coloring. Determinism across Mac/Windows still rules:

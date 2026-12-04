@@ -18,6 +18,9 @@ constexpr int DEBRIS_SORT_INTERVAL_TICKS = 8;
 // The debris moves in this many shorter steps per tick (planets and the ship: one step per tick). Shorter steps,
 // steadier piles; each step runs the debris collisions again, so the debris cost grows with it.
 constexpr int DEBRIS_SUBSTEPS = 1;
+// Helper threads for the loops where each body only changes itself (Verlet, gravity on debris, walls and box): the
+// physics thread and PHYSICS_HELPER_THREADS helpers split those loops. Results are the same for any number.
+constexpr int PHYSICS_HELPER_THREADS = 3;
 
 // --- Trajectory prediction (planning mode) ---
 constexpr float TRAJECTORY_TRACE_SPEED = 15.0f;          // game seconds predicted per real second: how fast lines grow
@@ -34,7 +37,7 @@ constexpr double GRAVITATIONAL_CONSTANT = 1.0;
 // Collision Behavior Management constants
 constexpr double MIN_BODY_BODY_ACCRETION_THRESHOLD_RATIO = 10.0;     // 10x mass ratio allows for accretion
 constexpr double MIN_BODY_PARTICLE_ACCRETION_THRESHOLD_RATIO = 10.0; // 10x mass ratio allows for accretion
-constexpr double ELASTIC_RESTITUTION = 0.98; // one value for every bounce until materials have their own
+constexpr double ELASTIC_RESTITUTION = 0.96; // one value for every bounce until materials have their own
 constexpr double MUTUAL_SHATTER_MASS_RATIO_THRESHOLD = 10.0; // below this heavy/light ratio, both bodies shatter
 constexpr double MAX_ACCRETION_COLLISION_SPEED = 160000.0;   // in px/s (in world space) need to rescale later to m/s
 constexpr double MIN_SHATTER_SPEED = 400.0;                  // in px/s (in world space) need to rescale later to m/s

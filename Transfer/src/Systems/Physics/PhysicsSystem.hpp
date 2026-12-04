@@ -11,6 +11,7 @@
 #include "DynamoEngine/Debug/FrameProfiler.hpp"
 #include "DynamoEngine/Math/Vector2.hpp"
 #include "DynamoEngine/Physics/Collision2D.hpp"
+#include "DynamoEngine/Threading/WorkerPool.hpp"
 #include "Systems/Input/PlayerInput.hpp"
 #include "Systems/Physics/FragmentLayout.hpp"
 #include "Systems/Physics/GravitationalBody.hpp"
@@ -235,6 +236,10 @@ class PhysicsSystem
     int m_ticks_since_debris_sort = 0;
     // Flips every tick: the debris pair pass sweeps the list forward, then backward (handleParticleParticleCollisions)
     bool m_sweep_debris_backward = false;
+
+    // Splits the loops where each body only changes itself between the physics thread and PHYSICS_HELPER_THREADS
+    // helpers (Verlet, gravity on debris, walls and box)
+    DynamoEngine::WorkerPool m_worker_pool;
 
     // Where each particle started this tick: its steps leave previousPosition where the LAST step started, but drawing
     // interpolates over the whole tick (integrateUniversePhysics puts it back)

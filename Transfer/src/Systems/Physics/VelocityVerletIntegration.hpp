@@ -3,6 +3,7 @@
 #pragma once
 
 // Custom Imports
+#include "DynamoEngine/Threading/WorkerPool.hpp"
 #include "Systems/Physics/UniverseState.hpp"
 
 // Which bodies a step moves. The real tick moves the planets and the ship in one step, then the debris in
@@ -32,7 +33,10 @@ void applyVelocityVerletDrift(GravitationalBody& grav_body, double time_step);
 // are left alone.
 void applyVelocityVerletSecondHalfStep(GravitationalBody& grav_body, double time_step);
 
-// The same three, for every body in `group`
-void integrateVelocityVerletFirstHalfKick(UniverseState& universe_state, BodyGroup group, double time_step);
-void integrateVelocityVerletDrift(UniverseState& universe_state, BodyGroup group, double time_step);
-void integrateVelocityVerletSecondHalfStep(UniverseState& universe_state, BodyGroup group, double time_step);
+// The same three, for every body in `group`. `workers` splits the debris between threads.
+void integrateVelocityVerletFirstHalfKick(UniverseState& universe_state, BodyGroup group, double time_step,
+                                          DynamoEngine::WorkerPool& workers);
+void integrateVelocityVerletDrift(UniverseState& universe_state, BodyGroup group, double time_step,
+                                  DynamoEngine::WorkerPool& workers);
+void integrateVelocityVerletSecondHalfStep(UniverseState& universe_state, BodyGroup group, double time_step,
+                                           DynamoEngine::WorkerPool& workers);
