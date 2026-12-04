@@ -14,6 +14,7 @@
 
 // Standard Library Includes
 #include <algorithm>
+#include <cmath>
 
 // Blank namespace helper functions
 namespace
@@ -27,20 +28,36 @@ void requestShutdown(GameState& game_state)
     game_state.setPlaying(false);
     game_state.setIsShuttingDownAudioSystem(true);
 }
-void zoomAroundCursor(CameraState& camera_state, float scroll, DynamoEngine::Vector2D mouse_position)
+// Scrolling moves the target; the zoom itself eases toward it every frame, so a mouse wheel's whole notches don't
+// jump the view. The easing is done on log(zoom), so zooming in and out feel the same at every scale, and depends
+// on time rather than frames, so it settles equally fast at any frame rate.
+void zoomAroundCursor(CameraState& camera_state, float scroll, DynamoEngine::Vector2D mouse_position,
+                      float frame_seconds)
 {
     if (!firstWithinEpsilonOfSecond(scroll, 0.0))
     {
-        DynamoEngine::Vector2D world_under_cursor = screenToWorldCoordinates(mouse_position, camera_state);
-        DynamoEngine::Vector2D star_world_under_cursor =
-            mouse_position / camera_state.zoom - camera_state.twinkling_star_offset;
-
-        camera_state.zoom *= std::pow(1.1, scroll);
-        camera_state.zoom = std::clamp(camera_state.zoom, MIN_ZOOM, MAX_ZOOM);
-
-        camera_state.offset = mouse_position / camera_state.zoom - world_under_cursor;
-        camera_state.twinkling_star_offset = mouse_position / camera_state.zoom - star_world_under_cursor;
+        camera_state.target_zoom = std::clamp(camera_state.target_zoom * std::pow(1.1, scroll), MIN_ZOOM, MAX_ZOOM);
     }
+    if (camera_state.zoom == camera_state.target_zoom)
+    {
+        return;
+    }
+
+    DynamoEngine::Vector2D world_under_cursor = screenToWorldCoordinates(mouse_position, camera_state);
+    DynamoEngine::Vector2D star_world_under_cursor =
+        mouse_position / camera_state.zoom - camera_state.twinkling_star_offset;
+
+    const double ease = 1.0 - std::exp(-frame_seconds / CAMERA_ZOOM_SMOOTHING_SECONDS);
+    const double log_zoom = std::lerp(std::log(camera_state.zoom), std::log(camera_state.target_zoom), ease);
+    camera_state.zoom = std::exp(log_zoom);
+    // Close enough to see no difference: land on the target instead of creeping toward it forever
+    if (std::abs(log_zoom - std::log(camera_state.target_zoom)) < 1e-4)
+    {
+        camera_state.zoom = camera_state.target_zoom;
+    }
+
+    camera_state.offset = mouse_position / camera_state.zoom - world_under_cursor;
+    camera_state.twinkling_star_offset = mouse_position / camera_state.zoom - star_world_under_cursor;
 }
 void panCamera(CameraState& camera_state, DynamoEngine::Vector2D screen_delta)
 {
@@ -172,7 +189,7 @@ void InputSystem::updateCamera(GameState& game_state, float frame_seconds)
     const DynamoEngine::Vector2D mouse_position = m_input.mousePosition(); // Camera math uses doubles
     float scroll = m_input.mouseScrollDeltaThisFrame();
 
-    zoomAroundCursor(camera_state, scroll, mouse_position);
+    zoomAroundCursor(camera_state, scroll, mouse_position, frame_seconds);
 
     // Middle-mouse pan: the engine already sums this frame's motion, so no "previous position" bookkeeping
     if (m_input.isMouseButtonDown(MouseButton::Middle))
