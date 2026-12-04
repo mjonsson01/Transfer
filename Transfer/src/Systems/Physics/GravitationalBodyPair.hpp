@@ -6,8 +6,8 @@
 
 struct GravitationalBodyPair
 {
-    GravitationalBody* heavierBody;
-    GravitationalBody* lighterBody;
+    GravitationalBody* heavier_body;
+    GravitationalBody* lighter_body;
     double ratio; // heavy/light (>= 1)
     bool equal;
 };

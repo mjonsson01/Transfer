@@ -3,8 +3,8 @@
 #pragma once
 
 // Custom Imports
-#include "DynamoEngine/Math/Vector2.hpp"
 #include "Constants/GameSystemConstants.hpp"
+#include "DynamoEngine/Math/Vector2.hpp"
 
 // Standard Library Imports
 #include <cstdint>

@@ -19,7 +19,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    Game gameInstance;
-    gameInstance.StartGame();
+    Game game_instance;
+    game_instance.startGame();
     return 0;
 }

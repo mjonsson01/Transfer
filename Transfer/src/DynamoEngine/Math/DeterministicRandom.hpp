@@ -49,5 +49,8 @@ inline double hashToUnitInterval(uint64_t hash)
 }
 
 // A hash as a number in [min, max)
-inline double hashToRange(uint64_t hash, double min, double max) { return min + (max - min) * hashToUnitInterval(hash); }
+inline double hashToRange(uint64_t hash, double min, double max)
+{
+    return min + (max - min) * hashToUnitInterval(hash);
+}
 } // namespace DynamoEngine

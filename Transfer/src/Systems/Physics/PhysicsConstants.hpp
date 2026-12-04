@@ -26,10 +26,11 @@ constexpr int PHYSICS_HELPER_THREADS = 3;
 constexpr float TRAJECTORY_TRACE_SPEED = 15.0f;          // game seconds predicted per real second: how fast lines grow
 constexpr int MAX_TRACE_TICKS_PER_FRAME = 64;            // never more prediction ticks than this in one frame
 constexpr double MAX_TRACE_MILLISECONDS_PER_FRAME = 4.0; // ...nor more time: heavy scenes trace slower, not choppier
-constexpr double MAX_PREVIEW_MILLISECONDS_PER_FRAME = 4.0; // the placement preview's own share (it has no speed limit)
-constexpr int TRAJECTORY_TICKS_PER_POINT = 4;              // record a point every 4 ticks (30 points per game second)
-constexpr float TRAJECTORY_HORIZON_SECONDS = 180.0f;       // how far ahead the lines reach
-constexpr float TRAJECTORY_TIME_MARK_SECONDS = 5.0f;       // a time mark on every line every 5 game seconds
+constexpr double MAX_PREVIEW_MILLISECONDS_PER_FRAME = 4.0;  // the placement preview's own share (it has no speed limit)
+constexpr int TRAJECTORY_TICKS_PER_POINT = 4;               // record a point every 4 ticks (30 points per game second)
+constexpr float TRAJECTORY_HORIZON_SECONDS = 180.0f;        // how far ahead the lines reach
+constexpr float TRAJECTORY_PREVIEW_HORIZON_SECONDS = 30.0f; // how far ahead the placement preview reaches
+constexpr float TRAJECTORY_TIME_MARK_SECONDS = 5.0f;        // a time mark on every line every 5 game seconds
 
 // Grav constant, default to 1, scale other values
 constexpr double GRAVITATIONAL_CONSTANT = 1.0;

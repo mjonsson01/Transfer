@@ -2,7 +2,9 @@
 
 #pragma once
 
-#include <SDL3/SDL.h>
+// SDL3 Imports
+#include <SDL3/SDL_audio.h>
+#include <SDL3/SDL_stdinc.h>
 
 struct SoundEffect
 {

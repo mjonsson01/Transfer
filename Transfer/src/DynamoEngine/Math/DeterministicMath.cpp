@@ -28,7 +28,7 @@ constexpr double PI_OVER_TWO_PART_3 = 2.02226624871116645580e-21;
 double sinNearZero(double r)
 {
     double r2 = r * r;
-    double series = 1.0 / 355687428096000.0;     // +1/17!
+    double series = 1.0 / 355687428096000.0;      // +1/17!
     series = series * r2 - 1.0 / 1307674368000.0; // -1/15!
     series = series * r2 + 1.0 / 6227020800.0;    // +1/13!
     series = series * r2 - 1.0 / 39916800.0;      // -1/11!

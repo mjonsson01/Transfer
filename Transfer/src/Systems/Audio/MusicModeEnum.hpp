@@ -5,6 +5,6 @@
 enum class MusicMode
 {
     NONE = -1,
-    TITLE_THEME = 0,
-    MAIN_SHUFFLE = 1
+    TitleTheme = 0,
+    MainShuffle = 1
 };

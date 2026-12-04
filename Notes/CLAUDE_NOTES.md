@@ -753,6 +753,28 @@ step = walkthrough, starting with the tracer class header.**
     C30B53DD209B4B89, pair pass 17.4 ms). Temperature is in the checksum; scene 7 = thermo planets shattering and
     thermo clusters. Scenes 1-6 have never changed; Mac reference OVERALL 7AF7A1BE6CEEDF6B. Open: Windows
     CheckDeterminism.bat; the pair pass was not re-benchmarked after bounce heating (one compare per bounce).
+  - Committed as 81ed1da.
+  - **REVISIT LATER: pressure-based heating (Marco, 2026-12-04).** Goal: gravity squeezing heats, but never
+    overpowers conduction. Hot particles on a cold planet must still cool; a self-gravitating clump should slowly warm
+    at its center. Rule: heat comes from squeezing that is HAPPENING (infall), never from static pressure.
+    Attempt (REVERTED, "not good yet"):
+    - Insulated cooling: a body cools only through the uncovered share of its edge. A neighbor covers
+      asin(r / distance) / pi of it; asin came from Abramowitz & Stegun 4.4.45, for determinism.
+    - Naive n^2 debris-debris gravity.
+    What the probe showed:
+    - The cold planet still cooled its hot particles.
+    - A self-gravitating cluster collapsed, then dispersed, with more energy than the collapse released. This is
+      likely the known pile explosion under heavy squeeze, so the center was never tested at rest.
+    Fix that blow-up first, then retry.
+- **Lint pass (2026-12-04, uncommitted).** All of Transfer/src now passes clang-format and clang-tidy
+  (Transfer/src/.clang-tidy: naming plus include-cleaner; TidyEngine.sh only checks DynamoEngine, VS Code checks
+  everything).
+  - About 215 renames. GravitationalBody fields are snake_case now (netForce -> net_force, isForceStatic ->
+    is_force_static, hasThermodynamics -> has_thermodynamics, ...). Private members got m_; methods are camelBack
+    (SetPlaying -> setPlaying); MusicMode is MainShuffle / TitleTheme.
+  - 60 unused includes removed from headers; the .cpp files that relied on them now include what they use.
+  - Older notes above still use the old names.
+  - Verified: game and tests build, 175 tests pass, determinism MATCH.
 - **NEXT SESSION (Marco, 2026-11-30): at least a second physics thread, aiming for 100k particles at 1x speed.** This
   branch (PhysicsDensityUpgrades) is ONLY for density work. Candidates already on the list: staggered/pipelined
   threads (PHYSICS_REQUIREMENTS.md "To build / try") and cell coloring. Determinism across Mac/Windows still rules:

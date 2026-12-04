@@ -51,11 +51,11 @@ class PhysicsThread
     // What came back with the newest published universe
     struct Handoff
     {
-        int ticks = 0;                   // ticks run since the main thread last took a universe
-        bool dropped_time = false;       // whether owed game time was dropped since then (couldn't keep up)
-        double effective_speed = 1.0;    // game seconds per real second: measured when behind, else the slider
-        Uint64 publish_time = 0;         // SDL_GetPerformanceCounter() when it was published
-        double busy_ms = 0.0;            // how long the physics thread worked (ticks, commands, copies) for this one
+        int ticks = 0;                // ticks run since the main thread last took a universe
+        bool dropped_time = false;    // whether owed game time was dropped since then (couldn't keep up)
+        double effective_speed = 1.0; // game seconds per real second: measured when behind, else the slider
+        Uint64 publish_time = 0;      // SDL_GetPerformanceCounter() when it was published
+        double busy_ms = 0.0;         // how long the physics thread worked (ticks, commands, copies) for this one
         bool has_new_profiler_report = false;
         std::vector<DynamoEngine::FrameProfiler::SectionReport> profiler_report; // F5, when has_new_profiler_report
     };

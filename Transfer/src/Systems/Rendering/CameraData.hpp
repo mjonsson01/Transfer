@@ -2,14 +2,16 @@
 
 #pragma once
 
+#include <cstdint>
+
 struct CameraConstants
 {
-    float screenWidth;
-    float screenHeight;
+    float screen_width;
+    float screen_height;
     float zoom;
-    float offsetX;
-    float offsetY;
-    uint32_t viewMode;     // Real View, Charge View, Mass View, Magnetism View, Temp View, etc.
+    float offset_x;
+    float offset_y;
+    uint32_t view_mode;    // Real View, Charge View, Mass View, Magnetism View, Temp View, etc.
     float rendering_alpha; // fills in last 8 bytes to make a 32 bit struct.
-    float _padding1;
+    float padding1;
 };

@@ -17,7 +17,11 @@
 
 // How many prediction ticks reach the horizon (21600 at 180 s and 120 ticks per second). Rounded, not truncated:
 // in float, seconds / (1 / 120) can land just under the whole number (60 s gave 7199.9994), and a cast cuts it down
-static const int TRAJECTORY_HORIZON_TICKS = static_cast<int>(std::lround(TRAJECTORY_HORIZON_SECONDS * INV_PHYSICS_TIME_STEP));
+static const int TRAJECTORY_HORIZON_TICKS =
+    static_cast<int>(std::lround(TRAJECTORY_HORIZON_SECONDS * INV_PHYSICS_TIME_STEP));
+// The same for the placement preview's shorter horizon (3600 at 30 s)
+static const int TRAJECTORY_PREVIEW_HORIZON_TICKS =
+    static_cast<int>(std::lround(TRAJECTORY_PREVIEW_HORIZON_SECONDS * INV_PHYSICS_TIME_STEP));
 
 // Exact comparison on purpose: while the game is paused for planning, nothing changes these numbers except an edit
 static bool sameVector(const DynamoEngine::Vector2D& a, const DynamoEngine::Vector2D& b)
@@ -117,7 +121,7 @@ bool PhysicsSystem::universeChangedSinceTraceStart(const UniverseState& universe
         const GravitationalBody& now = universe_state.macro_bodies[i];
         const GravitationalBody& then = start.macro_bodies[i];
         if (!sameVector(now.position, then.position) || !sameVector(now.velocity, then.velocity) ||
-            now.mass != then.mass || now.radius != then.radius || now.isForceStatic != then.isForceStatic)
+            now.mass != then.mass || now.radius != then.radius || now.is_force_static != then.is_force_static)
         {
             return true;
         }
@@ -135,7 +139,7 @@ void PhysicsSystem::advanceIntegratedTrajectories(float frame_seconds, Trajector
         return;
     }
 
-    // Same accumulator idea as Game::Run, at TRAJECTORY_TRACE_SPEED, capped so one slow frame can't snowball
+    // Same accumulator idea as Game::run, at TRAJECTORY_TRACE_SPEED, capped so one slow frame can't snowball
     m_trace_time_accumulator += frame_seconds * TRAJECTORY_TRACE_SPEED;
     const float max_backlog = MAX_TRACE_TICKS_PER_FRAME * PHYSICS_TIME_STEP;
     if (m_trace_time_accumulator > max_backlog)
@@ -200,7 +204,7 @@ void PhysicsSystem::updateSpawnPreviewTrajectory(const UniverseState& universe_s
     // (or the throttle was changed while planning: the preview's ship keeps the throttle it started with)
     bool changed = !m_has_spawn_preview || !sameVector(body.position, last.position) ||
                    !sameVector(body.velocity, last.velocity) || body.mass != last.mass || body.radius != last.radius ||
-                   body.isForceStatic != last.isForceStatic ||
+                   body.is_force_static != last.is_force_static ||
                    universe_state.ship.throttle() != m_preview_universe_state.ship.throttle();
     if (changed)
     {
@@ -227,7 +231,7 @@ void PhysicsSystem::updateSpawnPreviewTrajectory(const UniverseState& universe_s
 
     // No speed limit, only the time budget: the line appears as fast as the frame allows
     const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
-    while (m_preview_ticks_done < TRAJECTORY_HORIZON_TICKS)
+    while (m_preview_ticks_done < TRAJECTORY_PREVIEW_HORIZON_TICKS)
     {
         integrateUniversePhysics(m_preview_universe_state, DebrisContacts::Skip);
         m_preview_ticks_done += 1;

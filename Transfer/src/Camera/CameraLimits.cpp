@@ -37,13 +37,13 @@ DynamoEngine::Vector2D keepViewInsideWorld(CameraState& camera_state, const Dyna
     const DynamoEngine::Vector2D world_center = (world_min_corner + world_max_corner) / 2.0;
     const DynamoEngine::Vector2D world_half_size = (world_max_corner - world_min_corner) / 2.0;
     keepViewInsideRectangle(camera_state.offset, world_center, world_half_size.x_val, world_half_size.y_val,
-                         view_half_width, view_half_height);
+                            view_half_width, view_half_height);
 
     double star_field_half_width = camera_state.max_display_width / (2.0 * MIN_ZOOM);
     double star_field_half_height = camera_state.max_display_height / (2.0 * MIN_ZOOM);
     DynamoEngine::Vector2D star_field_center = {SCREEN_WIDTH / 2.0, SCREEN_HEIGHT / 2.0};
     keepViewInsideRectangle(camera_state.twinkling_star_offset, star_field_center, star_field_half_width,
-                         star_field_half_height, view_half_width, view_half_height);
+                            star_field_half_height, view_half_width, view_half_height);
 
     return camera_state.offset - offset_before;
 }

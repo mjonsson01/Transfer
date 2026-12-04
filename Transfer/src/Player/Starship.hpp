@@ -3,14 +3,11 @@
 #pragma once
 
 // Standard includes
-#include <iostream>
 #include <vector>
 
 // Custom includes
 #include "DynamoEngine/Math/Vector2.hpp"
-#include "DynamoEngine/Rendering/UIVertex.hpp"
 #include "Systems/Input/PlayerInput.hpp"
-#include "Systems/Physics/PhysicsConstants.hpp"
 #include "Systems/Rendering/GPUTypes.hpp"
 
 class Starship
@@ -63,7 +60,7 @@ class Starship
     void setLastImpactEnergy(double energy) { m_last_impact_energy = energy; }
     double lastImpactEnergy() const { return m_last_impact_energy; }
 
-    void buildGeometry(std::vector<StarshipVertex>& starshipVertexBuffer);
+    void buildGeometry(std::vector<StarshipVertex>& starship_vertex_buffer);
     DynamoEngine::Vector2D getPointingVector();
     // The hitbox: a convex polygon in world space at the ship's current position and rotation, corners in outline
     // order (what DynamoEngine::circleVsConvexPolygon expects)

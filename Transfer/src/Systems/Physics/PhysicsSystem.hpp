@@ -3,45 +3,34 @@
 #pragma once
 
 // Custom Imports
-#include "Camera/CameraTransform.hpp"
-#include "Constants/EngineConstants.hpp"
-#include "Constants/GameSystemConstants.hpp"
-#include "Core/GameState.hpp"
 #include "Core/UIState.hpp"
 #include "DynamoEngine/Debug/FrameProfiler.hpp"
 #include "DynamoEngine/Math/Vector2.hpp"
 #include "DynamoEngine/Physics/Collision2D.hpp"
 #include "DynamoEngine/Threading/WorkerPool.hpp"
 #include "Systems/Input/PlayerInput.hpp"
-#include "Systems/Physics/FragmentLayout.hpp"
 #include "Systems/Physics/GravitationalBody.hpp"
 #include "Systems/Physics/GravitationalBodyPair.hpp"
-#include "Systems/Physics/PhysicsConstants.hpp"
 #include "Systems/Physics/SpawnSettings.hpp"
 #include "Systems/Physics/Trajectories.hpp"
 #include "Systems/Physics/UniformParticleGrid.hpp"
 #include "Systems/Physics/UniverseState.hpp"
 #include "Systems/Physics/VelocityVerletIntegration.hpp"
-#include "Utilities/CustomMathUtilities.hpp"
 
 // Standard Library Imports
-#include <algorithm>
-#include <cmath>
-
-#include <iostream>
 
 struct CollisionInfo
 {
     double distance;
-    DynamoEngine::Vector2D unitNormalVector;       // unit normal (from bodyA to bodyB)
-    DynamoEngine::Vector2D relativeVelocityVector; // vB - vA
-    double normalSpeed;                            // signed speed along normal vector
-    double absNormalSpeed;                         // abs value of signed speed along normal vector
-    bool shouldCollide;
-    bool shouldBlowUp;
+    DynamoEngine::Vector2D unit_normal_vector;       // unit normal (from body_a to bodyB)
+    DynamoEngine::Vector2D relative_velocity_vector; // vB - vA
+    double normal_speed;                             // signed speed along normal vector
+    double abs_normal_speed;                         // abs value of signed speed along normal vector
+    bool should_collide;
+    bool should_blow_up;
     // The body the normal points away from (getCollisionInfo's first argument), so the bounce can reuse the normal
     // instead of working it out again
-    const GravitationalBody* bodyA = nullptr;
+    const GravitationalBody* body_a = nullptr;
 };
 
 class PhysicsSystem
@@ -89,8 +78,8 @@ class PhysicsSystem
     // With reflective walls: keeps every body (and the ship) inside the world's edges, bouncing them back
     void bounceOffWorldWalls(UniverseState& universe_state, BodyGroup group);
     // How the collision box tells which side of it a body is on: where the body started this physics step
-    // (previousPosition, set by the Verlet first half: right inside the integrator), or where it was before this
-    // tick's collision pass (rememberCollisionBoxSides: the collision push-apart resets previousPosition)
+    // (previous_position, set by the Verlet first half: right inside the integrator), or where it was before this
+    // tick's collision pass (rememberCollisionBoxSides: the collision push-apart resets previous_position)
     enum class BoxSides
     {
         StartOfStep,
@@ -122,11 +111,11 @@ class PhysicsSystem
     // Returns the kinetic energy the bounce absorbed (0 if they weren't closing).
     double resolveShipContact(Starship& ship, GravitationalBody& body, const DynamoEngine::CircleContact& contact);
 
-    void handleDynamicCollision(GravitationalBodyPair& grav_body_pair, const CollisionInfo& collisionInfo,
+    void handleDynamicCollision(GravitationalBodyPair& grav_body_pair, const CollisionInfo& collision_info,
                                 UniverseState& universe_state);
     // Handles a 'bouncy' (elastic) collision between two touching bodies, given their distance and the unit
-    // direction from smallerBody to largerBody (worked out once, by getCollisionInfo)
-    void handleElasticCollisions(GravitationalBody& smallerBody, GravitationalBody& largerBody, double distance,
+    // direction from smaller_body to larger_body (worked out once, by getCollisionInfo)
+    void handleElasticCollisions(GravitationalBody& smaller_body, GravitationalBody& larger_body, double distance,
                                  const DynamoEngine::Vector2D& smaller_to_larger);
     // handleDynamicCollision's bounce: hands handleElasticCollisions the distance and direction getCollisionInfo
     // already found (turned around if needed), so they aren't computed again
@@ -145,7 +134,7 @@ class PhysicsSystem
                                  uint32_t target_fragment_count, uint64_t random_key);
     void substituteWithParticlesFromImpact(GravitationalBody& original_body,
                                            std::vector<GravitationalBody>& fragments_out,
-                                           uint32_t target_fragment_count, const DynamoEngine::Vector2D& impactPoint,
+                                           uint32_t target_fragment_count, const DynamoEngine::Vector2D& impact_point,
                                            uint64_t random_key, double heat_energy);
     // Particles alive now plus fragments waiting to join them (what MAX_LIVE_PARTICLES limits)
     size_t liveParticleCount(const UniverseState& universe_state) const;
@@ -161,9 +150,9 @@ class PhysicsSystem
     void addGravityOnPlanets(UniverseState& universe_state);
     // The planets' pull on the debris
     void addGravityOnDebris(UniverseState& universe_state);
-    void addGravityBetweenGravBodyPair(GravitationalBody& firstBody,
-                                       GravitationalBody& secondBody); // Calculate and apply gravity between two
-                                                                       // gravitational bodies
+    void addGravityBetweenGravBodyPair(GravitationalBody& first_body,
+                                       GravitationalBody& second_body); // Calculate and apply gravity between two
+                                                                        // gravitational bodies
     // Gravity between the player's ship and every planet, both ways (the ship pulls the gravitational bodies too)
     void addGravityBetweenShipAndBodies(UniverseState& universe_state);
 
@@ -209,7 +198,7 @@ class PhysicsSystem
                               GravitationalBody& body_out) const;
 
     // --- Data Members ---
-    UniformParticleGrid particleGrid;
+    UniformParticleGrid m_particle_grid;
 
     // Fragments created during this tick's collision passes. Appended to the particles vector only after all three
     // passes are done, so nothing is ever added to particles while a loop is iterating over it.
@@ -247,7 +236,7 @@ class PhysicsSystem
     // helpers (Verlet, gravity on debris, walls and box)
     DynamoEngine::WorkerPool m_worker_pool;
 
-    // Where each particle started this tick: its steps leave previousPosition where the LAST step started, but drawing
+    // Where each particle started this tick: its steps leave previous_position where the LAST step started, but drawing
     // interpolates over the whole tick (integrateUniversePhysics puts it back)
     std::vector<DynamoEngine::Vector2D> m_debris_tick_start_positions;
 
@@ -258,7 +247,7 @@ class PhysicsSystem
     // Trajectory prediction
     UniverseState m_prediction_universe_state;  // the copy being stepped forward
     UniverseState m_trace_start_universe_state; // the real universe when the trace started, to notice edits
-    float m_trace_time_accumulator = 0.0f;      // game seconds the prediction still owes (same idea as Game::Run's)
+    float m_trace_time_accumulator = 0.0f;      // game seconds the prediction still owes (same idea as Game::run's)
     int m_trace_ticks_done = 0;                 // tracing stops at the horizon
 
     // Placement preview (its own little prediction, restarted whenever the planet being placed changes)

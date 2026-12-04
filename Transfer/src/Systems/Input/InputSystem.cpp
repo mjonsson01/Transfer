@@ -3,6 +3,11 @@
 // Custom Includes
 #include "Systems/Input/InputSystem.hpp"
 
+#include "Camera/CameraLimits.hpp"
+#include "Camera/CameraTransform.hpp"
+#include "Scenes/TransferScenes.hpp"
+#include "Utilities/CustomMathUtilities.hpp"
+
 // SDL Includes
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_scancode.h>
@@ -12,7 +17,7 @@ namespace
 {
 void requestShutdown(GameState& game_state)
 {
-    game_state.SetPlaying(false);
+    game_state.setPlaying(false);
     game_state.setIsShuttingDownAudioSystem(true);
 }
 void zoomAroundCursor(CameraState& camera_state, float scroll, DynamoEngine::Vector2D mouse_position)
@@ -283,7 +288,7 @@ void InputSystem::updateVisor(CameraState& camera_state, UIState& ui_state)
     if (m_input.wasKeyPressed(SDL_SCANCODE_TAB))
     {
         camera_state.visor_view = nextVisorView(camera_state.visor_view);
-        ui_state.QueueSoundEffect("VisorSwitch");
+        ui_state.queueSoundEffect("VisorSwitch");
     }
 }
 // --------- CLEANUP HELPER METHOD --------- //

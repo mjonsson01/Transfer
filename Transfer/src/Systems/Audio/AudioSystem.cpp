@@ -2,6 +2,10 @@
 
 #include "Systems/Audio/AudioSystem.hpp"
 
+#include "Utilities/SystemPathUtility.hpp"
+
+#include <filesystem>
+
 namespace
 {
 // Each sound effect's own volume, on top of the sound effects volume, so they all sound about as loud as each other
@@ -31,8 +35,8 @@ AudioSystem::AudioSystem()
     // Initialize audio system variables if needed
     SDL_InitSubSystem(SDL_INIT_AUDIO);
 
-    device = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, NULL);
-    if (!device)
+    m_device = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, NULL);
+    if (!m_device)
     {
         // SDL_Log("Failed to open audio device: %s", SDL_GetError());
     }
@@ -40,12 +44,12 @@ AudioSystem::AudioSystem()
     {
         // SDL_Log("Audio device opened successfully.");
     }
-    SDL_GetAudioDeviceFormat(device, &outputSpec, nullptr);
-    // SDL_Log("Output Frequency: %d", outputSpec.freq);
-    // SDL_Log("Output Channels: %d", outputSpec.channels);
+    SDL_GetAudioDeviceFormat(m_device, &m_output_spec, nullptr);
+    // SDL_Log("Output Frequency: %d", m_output_spec.freq);
+    // SDL_Log("Output Channels: %d", m_output_spec.channels);
 
-    loadMusicLibrary(Utilities::GetResourcePath("Music"));
-    addAllSoundEffectsToLibrary(Utilities::GetResourcePath("SoundEffects"));
+    loadMusicLibrary(Utilities::getResourcePath("Music"));
+    addAllSoundEffectsToLibrary(Utilities::getResourcePath("SoundEffects"));
 }
 
 AudioSystem::~AudioSystem() {}
@@ -53,34 +57,34 @@ AudioSystem::~AudioSystem() {}
 void AudioSystem::cleanUp()
 {
     // SDL_Log("Cleaning up Audio System...");
-    if (device)
-        SDL_PauseAudioDevice(device);
-    if (musicStream)
+    if (m_device)
+        SDL_PauseAudioDevice(m_device);
+    if (m_music_stream)
     {
-        SDL_DestroyAudioStream(musicStream);
+        SDL_DestroyAudioStream(m_music_stream);
     }
     SDL_Delay(10);
-    if (device)
+    if (m_device)
     {
-        SDL_CloseAudioDevice(device);
+        SDL_CloseAudioDevice(m_device);
     }
 
-    if (wavBuffer)
+    if (m_wav_buffer)
     {
-        SDL_free(wavBuffer);
+        SDL_free(m_wav_buffer);
     }
-    musicStream = nullptr;
-    device = 0;
-    wavBuffer = nullptr;
-    wavLength = 0;
-    for (SDL_AudioStream* sfxStream : activeSFXStreams)
+    m_music_stream = nullptr;
+    m_device = 0;
+    m_wav_buffer = nullptr;
+    m_wav_length = 0;
+    for (SDL_AudioStream* sfx_stream : m_active_sfx_streams)
     {
-        SDL_DestroyAudioStream(sfxStream);
+        SDL_DestroyAudioStream(sfx_stream);
     }
 
-    activeSFXStreams.clear();
+    m_active_sfx_streams.clear();
 
-    for (auto& [name, sfx] : soundEffects)
+    for (auto& [name, sfx] : m_sound_effects)
     {
         if (sfx.buffer)
         {
@@ -91,40 +95,40 @@ void AudioSystem::cleanUp()
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
-void AudioSystem::ProcessSystemAudioFrame(GameState& gameState, UIState& uiState)
+void AudioSystem::processSystemAudioFrame(GameState& game_state, UIState& ui_state)
 {
-    musicEnabled = uiState.getPlayMusic();
-    soundEffectsEnabled = uiState.getPlaySoundEffects();
-    MusicMode requested_music_mode = uiState.getRequestedMusicMode();
-    if (requested_music_mode != currentMusicMode && musicEnabled)
+    m_music_enabled = ui_state.getPlayMusic();
+    m_sound_effects_enabled = ui_state.getPlaySoundEffects();
+    MusicMode requested_music_mode = ui_state.getRequestedMusicMode();
+    if (requested_music_mode != m_current_music_mode && m_music_enabled)
     {
         transitionMusicMode(requested_music_mode);
     }
 
-    if (gameState.getIsShuttingDownAudioSystem())
+    if (game_state.getIsShuttingDownAudioSystem())
         return;
 
-    if (!device)
+    if (!m_device)
         return;
-    // syncSettings(gameState);
+    // syncSettings(game_state);
     cleanupFinishedSFX();
 
     processMusic();
-    while (uiState.HasPendingSoundEffects())
+    while (ui_state.hasPendingSoundEffects())
     {
-        playSoundEffect(uiState.PopNextSoundEffect());
+        playSoundEffect(ui_state.popNextSoundEffect());
     }
 }
 void AudioSystem::cleanupFinishedSFX()
 {
-    for (auto it = activeSFXStreams.begin(); it != activeSFXStreams.end();)
+    for (auto it = m_active_sfx_streams.begin(); it != m_active_sfx_streams.end();)
     {
         SDL_AudioStream* stream = *it;
 
         if (SDL_GetAudioStreamAvailable(stream) == 0)
         {
             SDL_DestroyAudioStream(stream);
-            it = activeSFXStreams.erase(it);
+            it = m_active_sfx_streams.erase(it);
         }
         else
         {
@@ -132,19 +136,19 @@ void AudioSystem::cleanupFinishedSFX()
         }
     }
 }
-void AudioSystem::transitionMusicMode(MusicMode newMode)
+void AudioSystem::transitionMusicMode(MusicMode new_mode)
 {
     stopCurrentMusic();
 
-    currentMusicMode = newMode;
+    m_current_music_mode = new_mode;
 
-    switch (newMode)
+    switch (new_mode)
     {
-    case MusicMode::TITLE_THEME:
-        loadAndPlayTrack(titleTrack);
+    case MusicMode::TitleTheme:
+        loadAndPlayTrack(m_title_track);
         break;
 
-    case MusicMode::MAIN_SHUFFLE:
+    case MusicMode::MainShuffle:
         prepareShufflePlaylist();
         playNextShuffleTrack();
         break;
@@ -155,34 +159,34 @@ void AudioSystem::transitionMusicMode(MusicMode newMode)
 }
 void AudioSystem::prepareShufflePlaylist()
 {
-    std::shuffle(shuffleTracks.begin(), shuffleTracks.end(), rng);
+    std::shuffle(m_shuffle_tracks.begin(), m_shuffle_tracks.end(), m_rng);
 
-    currentShuffleIndex = 0;
+    m_current_shuffle_index = 0;
 }
 void AudioSystem::playNextShuffleTrack()
 {
-    if (shuffleTracks.empty())
+    if (m_shuffle_tracks.empty())
         return;
 
-    if (currentShuffleIndex >= shuffleTracks.size())
+    if (m_current_shuffle_index >= m_shuffle_tracks.size())
     {
         prepareShufflePlaylist();
     }
 
-    loadAndPlayTrack(shuffleTracks[currentShuffleIndex]);
+    loadAndPlayTrack(m_shuffle_tracks[m_current_shuffle_index]);
 
-    currentShuffleIndex++;
+    m_current_shuffle_index++;
 }
 void AudioSystem::processMusic()
 {
 
-    if (!musicEnabled)
+    if (!m_music_enabled)
         return;
 
-    if (!musicStream)
+    if (!m_music_stream)
         return;
 
-    if (SDL_GetAudioStreamAvailable(musicStream) == 0)
+    if (SDL_GetAudioStreamAvailable(m_music_stream) == 0)
     {
         onTrackFinished();
     }
@@ -190,26 +194,26 @@ void AudioSystem::processMusic()
 
 void AudioSystem::onTrackFinished()
 {
-    switch (currentMusicMode)
+    switch (m_current_music_mode)
     {
-    case MusicMode::MAIN_SHUFFLE:
+    case MusicMode::MainShuffle:
         playNextShuffleTrack();
         break;
 
-    case MusicMode::TITLE_THEME:
-        loadAndPlayTrack(titleTrack);
+    case MusicMode::TitleTheme:
+        loadAndPlayTrack(m_title_track);
         break;
 
     default:
         break;
     }
 }
-void AudioSystem::loadMusicLibrary(const std::string& folderPath)
+void AudioSystem::loadMusicLibrary(const std::string& folder_path)
 {
-    if (!std::filesystem::exists(folderPath))
+    if (!std::filesystem::exists(folder_path))
         return;
 
-    for (const auto& entry : std::filesystem::directory_iterator(folderPath))
+    for (const auto& entry : std::filesystem::directory_iterator(folder_path))
     {
         if (!entry.is_regular_file())
             continue;
@@ -222,40 +226,40 @@ void AudioSystem::loadMusicLibrary(const std::string& folderPath)
 
         if (stem == "TitleTheme")
         {
-            titleTrack = path;
+            m_title_track = path;
         }
         else
         {
-            shuffleTracks.push_back(path);
+            m_shuffle_tracks.push_back(path);
         }
     }
 }
 
 void AudioSystem::stopCurrentMusic()
 {
-    if (musicStream)
+    if (m_music_stream)
     {
-        SDL_DestroyAudioStream(musicStream);
-        musicStream = nullptr;
+        SDL_DestroyAudioStream(m_music_stream);
+        m_music_stream = nullptr;
     }
 
-    if (wavBuffer)
+    if (m_wav_buffer)
     {
-        SDL_free(wavBuffer);
-        wavBuffer = nullptr;
+        SDL_free(m_wav_buffer);
+        m_wav_buffer = nullptr;
     }
 
-    wavLength = 0;
+    m_wav_length = 0;
 }
-void AudioSystem::addAllSoundEffectsToLibrary(const std::string& folderPath)
+void AudioSystem::addAllSoundEffectsToLibrary(const std::string& folder_path)
 {
-    if (!std::filesystem::exists(folderPath) || !std::filesystem::is_directory(folderPath))
+    if (!std::filesystem::exists(folder_path) || !std::filesystem::is_directory(folder_path))
     {
-        // SDL_Log("SoundEffects folder not found: %s", folderPath.c_str());
+        // SDL_Log("SoundEffects folder not found: %s", folder_path.c_str());
         return;
     }
 
-    for (const auto& entry : std::filesystem::directory_iterator(folderPath))
+    for (const auto& entry : std::filesystem::directory_iterator(folder_path))
     {
         if (entry.is_regular_file())
         {
@@ -268,7 +272,7 @@ void AudioSystem::addAllSoundEffectsToLibrary(const std::string& folderPath)
 
                 SDL_LoadWAV(path.c_str(), &sfx.spec, &sfx.buffer, &sfx.length);
 
-                soundEffects[entry.path().stem().string()] = sfx;
+                m_sound_effects[entry.path().stem().string()] = sfx;
                 // SDL_Log("added to playlist: %s", path.c_str());
             }
         }
@@ -279,43 +283,43 @@ void AudioSystem::loadAndPlayTrack(const std::string& path)
 {
     stopCurrentMusic();
 
-    if (!SDL_LoadWAV(path.c_str(), &wavSpec, &wavBuffer, &wavLength))
+    if (!SDL_LoadWAV(path.c_str(), &m_wav_spec, &m_wav_buffer, &m_wav_length))
     {
         // SDL_Log("Failed to load music track: %s", path.c_str());
     }
 
-    musicStream = SDL_CreateAudioStream(&wavSpec, &outputSpec);
+    m_music_stream = SDL_CreateAudioStream(&m_wav_spec, &m_output_spec);
 
-    if (!musicStream)
+    if (!m_music_stream)
     {
-        // SDL_Log("Failed to create music musicStream: %s", SDL_GetError());
+        // SDL_Log("Failed to create music m_music_stream: %s", SDL_GetError());
     }
 
-    if (!SDL_BindAudioStream(device, musicStream))
+    if (!SDL_BindAudioStream(m_device, m_music_stream))
     {
-        // SDL_Log("Failed to bind music musicStream: %s", SDL_GetError());
+        // SDL_Log("Failed to bind music m_music_stream: %s", SDL_GetError());
 
-        SDL_DestroyAudioStream(musicStream);
-        musicStream = nullptr;
+        SDL_DestroyAudioStream(m_music_stream);
+        m_music_stream = nullptr;
     }
-    SDL_SetAudioStreamGain(musicStream, masterVolume * musicVolume);
+    SDL_SetAudioStreamGain(m_music_stream, m_master_volume * m_music_volume);
 
-    if (!SDL_PutAudioStreamData(musicStream, wavBuffer, wavLength))
+    if (!SDL_PutAudioStreamData(m_music_stream, m_wav_buffer, m_wav_length))
     {
         // SDL_Log("Failed to queue music data: %s", SDL_GetError());
     }
 
-    SDL_FlushAudioStream(musicStream);
+    SDL_FlushAudioStream(m_music_stream);
 }
 
 void AudioSystem::playSoundEffect(const std::string& name)
 {
-    if (!soundEffectsEnabled)
+    if (!m_sound_effects_enabled)
         return;
 
-    auto it = soundEffects.find(name);
+    auto it = m_sound_effects.find(name);
 
-    if (it == soundEffects.end())
+    if (it == m_sound_effects.end())
     {
         // SDL_Log("Sound effect not found: %s", name.c_str());
         return;
@@ -323,24 +327,24 @@ void AudioSystem::playSoundEffect(const std::string& name)
 
     SoundEffect& sfx = it->second;
 
-    SDL_AudioStream* sfxStream = SDL_CreateAudioStream(&sfx.spec, &outputSpec);
+    SDL_AudioStream* sfx_stream = SDL_CreateAudioStream(&sfx.spec, &m_output_spec);
 
-    if (!sfxStream)
+    if (!sfx_stream)
     {
-        // SDL_Log("Failed to create SFX musicStream: %s", SDL_GetError());
+        // SDL_Log("Failed to create SFX m_music_stream: %s", SDL_GetError());
         return;
     }
 
-    if (!SDL_BindAudioStream(device, sfxStream))
+    if (!SDL_BindAudioStream(m_device, sfx_stream))
     {
-        // SDL_Log("Failed to bind SFX musicStream: %s", SDL_GetError());
-        SDL_DestroyAudioStream(sfxStream);
+        // SDL_Log("Failed to bind SFX m_music_stream: %s", SDL_GetError());
+        SDL_DestroyAudioStream(sfx_stream);
         return;
     }
-    SDL_SetAudioStreamGain(sfxStream, masterVolume * soundEffectsVolume * volumeOfSoundEffect(name));
+    SDL_SetAudioStreamGain(sfx_stream, m_master_volume * m_sound_effects_volume * volumeOfSoundEffect(name));
 
-    SDL_PutAudioStreamData(sfxStream, sfx.buffer, sfx.length);
-    SDL_FlushAudioStream(sfxStream);
+    SDL_PutAudioStreamData(sfx_stream, sfx.buffer, sfx.length);
+    SDL_FlushAudioStream(sfx_stream);
 
-    activeSFXStreams.push_back(sfxStream);
+    m_active_sfx_streams.push_back(sfx_stream);
 }

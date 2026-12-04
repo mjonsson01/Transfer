@@ -3,13 +3,12 @@
 #pragma once
 
 // SDL3 Imports
-#include <SDL3/SDL.h>
 
 // Custom Imports
-#include "DynamoEngine/Scenes/Scene.hpp"
-#include "Systems/Physics/SpawnSettings.hpp"
-#include "Systems/Audio/MusicModeEnum.hpp"
 #include "Constants/GameSystemConstants.hpp"
+#include "DynamoEngine/Scenes/Scene.hpp"
+#include "Systems/Audio/MusicModeEnum.hpp"
+#include "Systems/Physics/SpawnSettings.hpp"
 
 // Standard Library Imports
 #include <queue>
@@ -29,10 +28,10 @@ class UIState
   public:
     UIState();
     ~UIState();
-    float getFPS() { return framesPerSecond; }
-    void setFPS(float fps) { framesPerSecond = fps; }
-    bool getRenderDebug() { return renderDebug; }
-    void setRenderDebug(bool rd) { renderDebug = rd; }
+    float getFPS() { return m_frames_per_second; }
+    void setFPS(float fps) { m_frames_per_second = fps; }
+    bool getRenderDebug() { return m_render_debug; }
+    void setRenderDebug(bool rd) { m_render_debug = rd; }
     // The simulation speed slider (1 = normal speed). Planning mode stops time without changing it.
     float getTimeScaleFactor() const { return static_cast<float>(m_simulation_speed); }
     void setSimulationSpeed(double speed) { m_simulation_speed = speed; }
@@ -44,25 +43,25 @@ class UIState
     SpawnSettings& spawnSettings() { return m_spawn_settings; }
     const SpawnSettings& spawnSettings() const { return m_spawn_settings; }
 
-    void QueueSoundEffect(const std::string& soundName) { pendingSoundEffects.push(soundName); };
-    bool HasPendingSoundEffects() const { return !pendingSoundEffects.empty(); };
+    void queueSoundEffect(const std::string& sound_name) { m_pending_sound_effects.push(sound_name); };
+    bool hasPendingSoundEffects() const { return !m_pending_sound_effects.empty(); };
 
-    std::string PopNextSoundEffect()
+    std::string popNextSoundEffect()
     {
-        if (pendingSoundEffects.empty())
+        if (m_pending_sound_effects.empty())
             return "";
 
-        std::string sound = pendingSoundEffects.front();
-        pendingSoundEffects.pop();
+        std::string sound = m_pending_sound_effects.front();
+        m_pending_sound_effects.pop();
 
         return sound;
     }
-    MusicMode getRequestedMusicMode() const { return requestedMusicMode; }
-    void setRequestedMusicMode(MusicMode musicMode) { requestedMusicMode = musicMode; }
-    bool getPlayMusic() const { return playMusic; }
-    void setPlayMusic(bool spm) { playMusic = spm; }
-    bool getPlaySoundEffects() const { return playSoundEffects; }
-    void setPlaySoundEffects(bool pse) { playSoundEffects = pse; }
+    MusicMode getRequestedMusicMode() const { return m_requested_music_mode; }
+    void setRequestedMusicMode(MusicMode music_mode) { m_requested_music_mode = music_mode; }
+    bool getPlayMusic() const { return m_play_music; }
+    void setPlayMusic(bool spm) { m_play_music = spm; }
+    bool getPlaySoundEffects() const { return m_play_sound_effects; }
+    void setPlaySoundEffects(bool pse) { m_play_sound_effects = pse; }
 
     // Time marks on the trajectory lines (every TRAJECTORY_TIME_MARK_SECONDS); will become a setting
     bool getShowTrajectoryTimeMarks() const { return m_show_trajectory_time_marks; }
@@ -88,16 +87,16 @@ class UIState
     double m_simulation_speed = 1.0;
     double m_effective_simulation_speed = 1.0;
     SpawnSettings m_spawn_settings;
-    float framesPerSecond = TARGET_FPS;
+    float m_frames_per_second = TARGET_FPS;
 
-    bool renderDebug = VIEW_DEBUG; // Toggles rendering of debug elements like
+    bool m_render_debug = VIEW_DEBUG; // Toggles rendering of debug elements like
     // collision boxes, spawn areas, etc.
 
     // SOUND STUFF
-    bool playMusic = false;
-    bool playSoundEffects = false;
-    MusicMode requestedMusicMode = MusicMode::NONE;
-    std::queue<std::string> pendingSoundEffects;
+    bool m_play_music = false;
+    bool m_play_sound_effects = false;
+    MusicMode m_requested_music_mode = MusicMode::NONE;
+    std::queue<std::string> m_pending_sound_effects;
 
     bool m_quit_requested = false;
     bool m_show_trajectory_time_marks = true;
@@ -105,5 +104,5 @@ class UIState
     std::vector<std::string> m_frame_profiler_lines;
     std::vector<std::string> m_physics_profiler_lines;
     DynamoEngine::SceneId m_resume_scene = 0; // set every time a simulation scene is paused
-    bool m_is_planning = false; // P: time stops, and I can trace trajectories
+    bool m_is_planning = false;               // P: time stops, and I can trace trajectories
 };

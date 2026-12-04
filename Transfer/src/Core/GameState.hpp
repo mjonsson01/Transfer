@@ -4,11 +4,9 @@
 
 // Custom Imports
 #include "Camera/CameraState.hpp"
+#include "Player/Player.hpp"
 #include "Systems/Physics/Trajectories.hpp"
 #include "Systems/Physics/UniverseState.hpp"
-#include "Systems/Audio/MusicModeEnum.hpp"
-#include "Player/Player.hpp"
-#include "Constants/GameSystemConstants.hpp"
 // Standard Library Imports
 #include <functional>
 #include <utility>
@@ -23,21 +21,21 @@ class GameState
 
   public:
     // Getters and Setters for Game State
-    bool IsPlaying() const { return isPlaying; }
-    void SetPlaying(bool playing) { isPlaying = playing; }
+    bool isPlaying() const { return m_is_playing; }
+    void setPlaying(bool playing) { m_is_playing = playing; }
 
-    bool getIsShuttingDownAudioSystem() const { return isShuttingDownAudioSystem; }
-    void setIsShuttingDownAudioSystem(bool shutdown) { isShuttingDownAudioSystem = shutdown; }
+    bool getIsShuttingDownAudioSystem() const { return m_is_shutting_down_audio_system; }
+    void setIsShuttingDownAudioSystem(bool shutdown) { m_is_shutting_down_audio_system = shutdown; }
 
-    // Getter and setter for the alpha rendering variable
-    float getAlpha() const { return alpha; }
-    void setAlpha(float alpha_in) { alpha = alpha_in; }
+    // Getter and setter for the m_alpha rendering variable
+    float getAlpha() const { return m_alpha; }
+    void setAlpha(float alpha_in) { m_alpha = alpha_in; }
 
-    CameraState& getCameraStateMutable() { return cameraState; }
-    const CameraState& getCameraState() const { return cameraState; }
+    CameraState& getCameraStateMutable() { return m_camera_state; }
+    const CameraState& getCameraState() const { return m_camera_state; }
 
-    Player& getPlayerMutable() { return player; }
-    const Player& getPlayer() const { return player; }
+    Player& getPlayerMutable() { return m_player; }
+    const Player& getPlayer() const { return m_player; }
 
     // In the running game this is the main thread's COPY of the simulation (Core/PhysicsThread.hpp): what is drawn,
     // read by the UI and the trajectory lines, and replaced by a newer copy every frame. Change the simulation with
@@ -58,17 +56,17 @@ class GameState
 
   private:
     // State variables
-    bool isPlaying = false;
-    bool isShuttingDownAudioSystem = false;
+    bool m_is_playing = false;
+    bool m_is_shutting_down_audio_system = false;
     // Frame helper vars
-    float alpha = 0.0f;
+    float m_alpha = 0.0f;
 
     // Contains all Physics integratable objects
     UniverseState m_universe_state;
     std::vector<std::function<void(UniverseState&)>> m_pending_universe_edits;
     Trajectories m_trajectories;
 
-    Player player;
+    Player m_player;
 
-    CameraState cameraState;
+    CameraState m_camera_state;
 };

@@ -62,8 +62,8 @@ class UniformParticleGrid
                            std::vector<size_t>& candidates_out) const;
 
     double m_cell_size = 1.0;
-    uint32_t m_slot_mask = 0; // slot count - 1 (the slot count is a power of two, so "& mask" picks the slot)
-    std::vector<uint32_t> m_slot_start;  // slot count + 1 entries: the last one is the end of the list
+    uint32_t m_slot_mask = 0;           // slot count - 1 (the slot count is a power of two, so "& mask" picks the slot)
+    std::vector<uint32_t> m_slot_start; // slot count + 1 entries: the last one is the end of the list
     std::vector<Entry> m_sorted_entries; // one per particle, grouped by slot
     // Each particle's cell, by particle index, so a query knows where its own particle is without recomputing it
     std::vector<int64_t> m_particle_column;
