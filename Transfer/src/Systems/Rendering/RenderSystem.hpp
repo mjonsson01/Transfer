@@ -120,6 +120,10 @@ class RenderSystem
     // `world_units_per_point`: see worldUnitsPerUIPoint in RenderSystem.cpp (sizes the velocity arrow).
     void appendPreviewBodies(std::vector<UnifiedBodyVertex>& vertex_data, const PlayerInput& player_input,
                              const SpawnSettings& spawn_settings, double world_units_per_point);
+    // Planning mode: a velocity arrow on every visible macro body (not particles), scaled like the spawn arrow.
+    // `alpha`: the frame blend the bodies are drawn at, so each arrow starts on its body.
+    void appendBodyVelocityVectors(const std::vector<GravitationalBody>& bodies, double alpha,
+                                   double world_units_per_point);
 
     void renderBodies(GameState& game_state, UIState& ui_state, SDL_GPURenderPass* pass,
                       SDL_GPUCommandBuffer* cmdbuf); // Renders all the gravitational
@@ -196,9 +200,9 @@ class RenderSystem
 
     CameraConstants buildCameraConstants(const CameraState& camera_state, const DynamoEngine::Vector2D& offset);
     // Utility Rendering Helper Functions
-    // The spawn velocity arrow from line_start to line_end (world space). Its thickness and head are sized in UI points
+    // Appends a velocity arrow from line_start to line_end (world space). Its thickness and head are sized in UI points
     // (times `world_units_per_point`, see worldUnitsPerUIPoint in RenderSystem.cpp), so the arrow looks the same at
-    // any zoom and grows with the window like the UI; only its length follows the drag.
+    // any zoom and grows with the window like the UI; only its length follows the velocity.
     void buildVelocityVectorGeometry(DynamoEngine::Vector2D line_start, DynamoEngine::Vector2D line_end,
                                      double world_units_per_point);
     void uploadVelocityVectorVertices(SDL_GPUCommandBuffer* cmdbuf);

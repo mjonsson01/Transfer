@@ -4,6 +4,9 @@
 
 // Standard Library Imports
 #include <cstddef>
+
+// Custom Imports
+#include "Constants/EngineConstants.hpp"
 // #ifndef GAME_SYSTEM_CONSTANTS_H
 // #define GAME_SYSTEM_CONSTANTS_H
 
@@ -78,4 +81,6 @@ const double STAR_PARALLAX_FACTOR = 0.5;
 // window like the UI), so it feels the same at any zoom and any window size
 const double CAMERA_KEY_PAN_SPEED = 900.0;
 
-constexpr int MAX_VELOCITY_VECTOR_VERTICES = 9; // vertices on a previewbody vector
+// Velocity arrows: one per macro body while planning, plus the spawn aim's
+constexpr int VERTICES_PER_VELOCITY_VECTOR = 9; // shaft quad (6) + arrowhead (3)
+constexpr int MAX_VELOCITY_VECTOR_VERTICES = VERTICES_PER_VELOCITY_VECTOR * (MAX_MACRO_BODIES + 1);
