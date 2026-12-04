@@ -11,6 +11,7 @@
 #include "Systems/Physics/SpawnSettings.hpp"
 
 // Standard Library Imports
+#include <array>
 #include <queue>
 #include <string>
 #include <vector>
@@ -42,6 +43,22 @@ class UIState
     // What the next spawned planet or cluster will be like (edited by the spawn panel's checkboxes)
     SpawnSettings& spawnSettings() { return m_spawn_settings; }
     const SpawnSettings& spawnSettings() const { return m_spawn_settings; }
+
+    // --- Spawn presets (number keys: tap loads, hold saves). index: 0 to SPAWN_PRESET_COUNT - 1 ---
+    // Copies the current spawn settings into preset `index` and selects it
+    void saveSpawnPreset(int index);
+    // Copies preset `index` into the spawn settings and selects it. False (nothing changes) if it was never saved
+    bool loadSpawnPreset(int index);
+    bool isSpawnPresetSaved(int index) const { return m_spawn_preset_saved[index]; }
+    int getSelectedSpawnPreset() const { return m_selected_spawn_preset; } // -1 = none
+    // The number key being held right now: which preset (-1 = none) and how far to saving it (0 to 1)
+    int getHeldSpawnPreset() const { return m_held_spawn_preset; }
+    float getSpawnPresetHoldProgress() const { return m_spawn_preset_hold_progress; }
+    void setSpawnPresetHold(int index, float progress)
+    {
+        m_held_spawn_preset = index;
+        m_spawn_preset_hold_progress = progress;
+    }
 
     void queueSoundEffect(const std::string& sound_name) { m_pending_sound_effects.push(sound_name); };
     bool hasPendingSoundEffects() const { return !m_pending_sound_effects.empty(); };
@@ -87,6 +104,11 @@ class UIState
     double m_simulation_speed = 1.0;
     double m_effective_simulation_speed = 1.0;
     SpawnSettings m_spawn_settings;
+    std::array<SpawnSettings, SPAWN_PRESET_COUNT> m_spawn_presets;
+    std::array<bool, SPAWN_PRESET_COUNT> m_spawn_preset_saved = {}; // all false: nothing saved yet
+    int m_selected_spawn_preset = -1;
+    int m_held_spawn_preset = -1;
+    float m_spawn_preset_hold_progress = 0.0f;
     float m_frames_per_second = TARGET_FPS;
 
     bool m_render_debug = VIEW_DEBUG; // Toggles rendering of debug elements like

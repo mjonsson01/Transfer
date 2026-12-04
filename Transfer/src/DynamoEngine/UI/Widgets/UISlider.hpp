@@ -29,10 +29,14 @@ class UISlider : public UIElement
 {
   public:
     using ValueChangedAction = std::function<void(double new_value)>;
+    using ValueSource = std::function<double()>;
 
     UISlider(std::string label, SliderMapping mapping, double starting_value);
 
     void setOnValueChanged(ValueChangedAction action) { m_on_value_changed = std::move(action); }
+    // Where the value really lives: read every frame, so the knob follows changes made elsewhere (e.g. a loaded preset)
+    void setValueSource(ValueSource source) { m_value_source = std::move(source); }
+    void update(float delta_seconds) override;
     void setValue(double value); // moves the knob without calling the value-changed action
     double value() const { return m_value; }
     // Makes the value snap to whole multiples of `step` (e.g. 0.1: 0.1, 0.2, 0.3, ...), shown with `decimal_places`
@@ -59,6 +63,7 @@ class UISlider : public UIElement
     std::string m_label;
     SliderMapping m_mapping;
     ValueChangedAction m_on_value_changed; // empty = nobody is listening
+    ValueSource m_value_source;            // empty = only the player and setValue() change it
     double m_value = 0.0;
     double m_position = 0.0;   // 0..1, where the knob is along the track
     double m_step = 0.0;       // 0 = continuous (setStep)

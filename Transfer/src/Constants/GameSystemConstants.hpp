@@ -44,6 +44,10 @@ constexpr bool VIEW_DEBUG = false;
 // Whether the player's ship is in the universe when the game starts (off for now, while other systems are ironed out)
 constexpr bool RUN_GAME_WITH_PLAYER_SHIP = false;
 
+// Spawn presets on the number keys 1 to SPAWN_PRESET_COUNT: tap to load one, hold this long to save over it
+constexpr int SPAWN_PRESET_COUNT = 4;
+constexpr float SPAWN_PRESET_HOLD_SECONDS = 2.0f;
+
 // --- Test scene tools (TestVisual scene only: entering it applies these, leaving it removes them) ---
 // A collision box around the view when the test scene starts: bodies inside stay inside, bodies outside bounce off it
 constexpr double TEST_COLLISION_BOX_WIDTH = 2000.0; // world pixels, what the box starts at

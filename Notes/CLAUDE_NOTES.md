@@ -766,6 +766,13 @@ step = walkthrough, starting with the tracer class header.**
     - A self-gravitating cluster collapsed, then dispersed, with more energy than the collapse released. This is
       likely the known pile explosion under heavy squeeze, so the center was never tested at rest.
     Fix that blow-up first, then retry.
+- **LATER: temperature visor colors (Marco, 2026-12-04).** Too much of the range reads blue-white. Shift the stops so
+  the transition is smoother. The shader's `temperatureColor` and TEMPERATURE_KEY in VisorKey.cpp must change
+  together.
+- **Spawn presets (2026-12-04, branch PresetSpawnSettings).** Keys 1-4: a tap loads, a 2 s hold saves
+  (SPAWN_PRESET_HOLD_SECONDS). The presets live in UIState; Scenes/SpawnPresetBar draws them bottom-left: outline =
+  empty, grey = saved, white = selected, a light-blue fill while holding. UISlider::setValueSource lets the sliders
+  follow a loaded preset.
 - **Lint pass (2026-12-04, uncommitted).** All of Transfer/src now passes clang-format and clang-tidy
   (Transfer/src/.clang-tidy: naming plus include-cleaner; TidyEngine.sh only checks DynamoEngine, VS Code checks
   everything).

@@ -57,10 +57,18 @@ class InputSystem
     SpawnProperties aimSpawn(bool is_cluster, bool with_velocity, const CameraState& camera_state) const;
 
     void updateVisor(CameraState& camera_state, UIState& ui_state); // tab cycles the visor view (with its sound)
+    // Number keys 1-4: a tap loads that spawn preset, a SPAWN_PRESET_HOLD_SECONDS hold saves the settings to it
+    void updateSpawnPresets(UIState& ui_state, float frame_seconds);
+    // Forgets a half-done hold (leaving the sandbox mid-hold mustn't count as a tap on the way back)
+    void cancelSpawnPresetHold(UIState& ui_state);
 
   private:
     DynamoEngine::SDLInputIntake m_intake; // direct SDL events translated through the intake
     DynamoEngine::InputState m_input;
     std::vector<DynamoEngine::InputEvent> m_frame_events; // Events piled on a frame by frame basis
     DynamoEngine::Vector2F m_mouse_drag_anchor;           // Transfer's drag start (pressPosition + shift re-anchor)
+    // The spawn preset key being held: which preset (-1 = none), for how long, and whether it has saved yet
+    int m_held_preset = -1;
+    float m_preset_hold_seconds = 0.0f;
+    bool m_preset_hold_saved = false;
 };
