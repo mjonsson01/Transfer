@@ -16,22 +16,23 @@ struct ColorKey
     std::vector<std::string> tick_labels;
 };
 
-// Must match temperatureColor in UnifiedGravBody.frag.hlsl: a color every half decade from 3 K to 300,000 K, blended
-// in log10(K), so the ticks (10x apart) land on every other color
+// Must match temperatureColor in UnifiedGravBody.frag.hlsl: hand-placed stops from 3 K to 300,000 K, blended in
+// log10(K), closer together from 300 K to 12,000 K. The ticks (10x apart) are evenly spaced on that log scale.
 const ColorKey TEMPERATURE_KEY = {
     .title = "Temperature (K)",
-    .anchor_positions = {0.0f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f},
-    .anchor_colors = {{46, 31, 140, 255},
-                      {92, 31, 191, 255},
-                      {148, 31, 191, 255},
-                      {204, 31, 153, 255},
+    // log10(K / 3 K) / 5 for 3, 30, 150, 300, 1k, 2k, 3.5k, 6k, 12k, 40k, 300k K
+    .anchor_positions = {0.0f, 0.2f, 0.33979f, 0.4f, 0.50458f, 0.56478f, 0.61339f, 0.66021f, 0.72041f, 0.82499f, 1.0f},
+    .anchor_colors = {{60, 52, 84, 255},
+                      {100, 31, 185, 255},
+                      {170, 31, 170, 255},
                       {235, 31, 77, 255},
-                      {255, 51, 0, 255},
-                      {255, 217, 26, 255},
+                      {255, 60, 0, 255},
+                      {255, 130, 0, 255},
+                      {255, 200, 40, 255},
+                      {255, 240, 150, 255},
                       {255, 255, 255, 255},
-                      {221, 234, 255, 255},
-                      {187, 213, 255, 255},
-                      {153, 191, 255, 255}},
+                      {200, 220, 255, 255},
+                      {140, 175, 255, 255}},
     .tick_labels = {"3", "30", "300", "3k", "30k", "300k"},
 };
 
