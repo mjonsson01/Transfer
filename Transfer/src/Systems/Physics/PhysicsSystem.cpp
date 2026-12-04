@@ -1,33 +1,321 @@
 // File: Transfer/src/Systems/Physics/PhysicsSystem.cpp
 
 #include "PhysicsSystem.hpp"
+#include "DynamoEngine/Math/DeterministicMath.hpp"
+#include "DynamoEngine/Math/DeterministicRandom.hpp"
 #include "Systems/Physics/PhysicsConstants.hpp"
 
-PhysicsSystem::PhysicsSystem()
+// What each random number is for, so two decisions about the same body never get the same number (see
+// DynamoEngine/Math/DeterministicRandom.hpp). Changing these changes how every shatter plays out.
+constexpr uint64_t RANDOM_PURPOSE_FRAGMENT_SPEED = 1;
+constexpr uint64_t RANDOM_PURPOSE_FRAGMENT_SIZE = 2;
+
+// The key all of one body's random choices this tick are hashed from: the universe's seed, the tick, and the body
+// (its spawn ID and exact position, so two bodies breaking on the same tick never share their random numbers).
+static uint64_t bodyRandomKey(const UniverseState& universe_state, const GravitationalBody& body)
 {
-    // Initialize physics system variables if needed
+    uint64_t key = DynamoEngine::combineHash(universe_state.random_seed, universe_state.tick_count);
+    key = DynamoEngine::combineHash(key, static_cast<uint64_t>(static_cast<int64_t>(body.macroIdentifier)));
+    key = DynamoEngine::combineHash(key, DynamoEngine::doubleBits(body.position.x_val));
+    key = DynamoEngine::combineHash(key, DynamoEngine::doubleBits(body.position.y_val));
+    return key;
+}
+
+PhysicsSystem::PhysicsSystem() : m_profiler(PROFILER_WINDOW_FRAMES), m_worker_pool(PHYSICS_HELPER_THREADS)
+{
+    // The F5 overlay's rows, in this order
+    m_profile.planet_collisions = m_profiler.addSection("Coll: planets");
+    m_profile.planet_debris_collisions = m_profiler.addSection("Coll: planet-debris");
+    m_profile.debris_sort = m_profiler.addSection("Sort debris by cell");
+    // (Rows whose code doesn't run are left out of the overlay: "Grav: debris-debris" only shows while that gravity is
+    // switched on.)
+    m_profile.debris_grid = m_profiler.addSection("Coll: debris grid");
+    m_profile.debris_pairs = m_profiler.addSection("Coll: debris pairs");
+    m_profile.ship_collisions = m_profiler.addSection("Coll: ship");
+    m_profile.verlet = m_profiler.addSection("Verlet (2 halves)");
+    m_profile.planet_gravity = m_profiler.addSection("Grav: planets");
+    m_profile.debris_planet_gravity = m_profiler.addSection("Grav: planet-debris");
+    m_profile.debris_debris_gravity = m_profiler.addSection("Grav: debris-debris");
+    m_profile.ship_gravity = m_profiler.addSection("Grav: ship");
+    m_profile.walls_and_box = m_profiler.addSection("Walls & box");
+    m_profile.cleanup = m_profiler.addSection("Cleanup");
+    m_profile.whole_tick = m_profiler.addSection("Whole tick");
 }
 
 PhysicsSystem::~PhysicsSystem() {}
 
 void PhysicsSystem::advanceUniverseState(UniverseState& universe_state, const ShipControls& ship_controls)
 {
-    // First, handle collisions, then integrate, then update forces, then integrate again, then finally cleanup
-    handleCollisionEvents(universe_state);
+    // Only the real tick feeds the F5 profile: the trajectory predictions run the same functions on copies
+    m_profiling_real_tick = true;
+    {
+        DynamoEngine::ProfileScope tick_timer(m_profiler, m_profile.whole_tick);
+        // Debris sort, collisions, the ship's controls, then motion (Verlet + forces + walls), then cleanup.
+        universe_state.tick_count += 1; // part of every random number hashed this tick (bodyRandomKey)
 
-    applyShipInputPhysics(universe_state, ship_controls);
+        // Neighbors next to each other in memory, so the debris pair pass reads nearby memory. FIRST, before anything
+        // keeps particle indices for later in the tick (rememberCollisionBoxSides does). Every
+        // DEBRIS_SORT_INTERVAL_TICKS ticks: the order stays nearly right in between.
+        m_ticks_since_debris_sort += 1;
+        if (m_ticks_since_debris_sort >= DEBRIS_SORT_INTERVAL_TICKS)
+        {
+            DynamoEngine::ProfileScope sort_timer(m_profiler, m_profile.debris_sort);
+            particleGrid.sortByCell(universe_state.particles);
+            m_ticks_since_debris_sort = 0;
+        }
 
-    integrateUniversePhysics(universe_state);
+        // Collisions push overlapping bodies apart and could shove one across the collision box's edge, so remember
+        // which side everything was on before them, and put anything shoved across back on its side right after
+        rememberCollisionBoxSides(universe_state);
+        handleCollisionEvents(universe_state);
+        bounceOffCollisionBox(universe_state, BoxSides::BeforeCollisions, BodyGroup::All);
 
-    cleanupGravBodies(universe_state);
+        applyShipInputPhysics(universe_state, ship_controls);
+
+        integrateUniversePhysics(universe_state, DebrisContacts::Resolve);
+
+        cleanupGravBodies(universe_state);
+    } // the whole tick is recorded here, before profiling is switched off again
+    m_profiling_real_tick = false;
+    // One profiler "frame" per tick: the F5 numbers are per tick, however many ticks a frame runs to catch up
+    m_profiler.endFrame();
 }
 
-void PhysicsSystem::integrateUniversePhysics(UniverseState& universe_state)
+void PhysicsSystem::integrateUniversePhysics(UniverseState& universe_state, DebrisContacts debris_contacts)
 {
-    // Update forces (grav, later will add electromagnetic)
-    integrateVelocityVerletFirstHalfStep(universe_state);
-    recomputeAllForces(universe_state);
-    integrateVelocityVerletSecondHalfStep(universe_state);
+    integrateStep(universe_state, BodyGroup::PlanetsAndShip, PHYSICS_TIME_STEP, debris_contacts);
+
+    // The debris: DEBRIS_SUBSTEPS shorter steps of the same algorithm. Drawing interpolates over the whole tick, so
+    // previousPosition goes back to where each particle started it (its steps leave it at the last step's start).
+    std::vector<GravitationalBody>& particles = universe_state.particles;
+    m_debris_tick_start_positions.resize(particles.size());
+    for (size_t i = 0; i < particles.size(); ++i)
+    {
+        m_debris_tick_start_positions[i] = particles[i].position;
+    }
+    for (int substep = 0; substep < DEBRIS_SUBSTEPS; ++substep)
+    {
+        integrateStep(universe_state, BodyGroup::Debris, PHYSICS_TIME_STEP / DEBRIS_SUBSTEPS, debris_contacts);
+    }
+    for (size_t i = 0; i < particles.size(); ++i)
+    {
+        particles[i].previousPosition = m_debris_tick_start_positions[i];
+    }
+}
+
+void PhysicsSystem::integrateStep(UniverseState& universe_state, BodyGroup group, double time_step,
+                                  DebrisContacts debris_contacts)
+{
+    {
+        DynamoEngine::ProfileScope timer(m_profiler, m_profile.verlet, m_profiling_real_tick);
+        integrateVelocityVerletFirstHalfKick(universe_state, group, time_step, m_worker_pool);
+    }
+    // Between the kick and the move: contacts then cancel the speed gravity just added, instead of letting the move
+    // push resting debris into each other
+    if (includesDebris(group) && debris_contacts == DebrisContacts::Resolve)
+    {
+        handleParticleParticleCollisions(universe_state);
+        bounceOffCollisionBox(universe_state, BoxSides::BeforeCollisions, group);
+    }
+    {
+        DynamoEngine::ProfileScope timer(m_profiler, m_profile.verlet, m_profiling_real_tick);
+        integrateVelocityVerletDrift(universe_state, group, time_step, m_worker_pool);
+    }
+    recomputeForces(universe_state, group);
+    {
+        DynamoEngine::ProfileScope timer(m_profiler, m_profile.verlet, m_profiling_real_tick); // adds to the same row
+        integrateVelocityVerletSecondHalfStep(universe_state, group, time_step, m_worker_pool);
+    }
+    bounceOffWorldWalls(universe_state, group); // walls are part of motion, so the trajectory predictions bounce too
+    bounceOffCollisionBox(universe_state, BoxSides::StartOfStep, group);
+}
+
+// One axis of a wall bounce: keeps the body's edge inside [min_edge, max_edge] and turns it back if it was heading out
+static void bounceInsideWalls(double& position, double& velocity, double radius, double min_edge, double max_edge)
+{
+    if (max_edge - min_edge <= 2.0 * radius)
+    {
+        position = (min_edge + max_edge) / 2.0; // wider than the world: park it in the middle
+        velocity = 0.0;
+        return;
+    }
+    if (position - radius < min_edge)
+    {
+        position = min_edge + radius;
+        if (velocity < 0.0)
+        {
+            velocity = -velocity * WALL_RESTITUTION;
+        }
+    }
+    else if (position + radius > max_edge)
+    {
+        position = max_edge - radius;
+        if (velocity > 0.0)
+        {
+            velocity = -velocity * WALL_RESTITUTION;
+        }
+    }
+}
+
+static void bounceListInsideWalls(std::vector<GravitationalBody>& bodies, const DynamoEngine::Vector2D& low,
+                                  const DynamoEngine::Vector2D& high, DynamoEngine::WorkerPool& workers)
+{
+    // Each body only changes itself, so the bodies can be split between threads in any way
+    auto bounceBodies = [&](size_t begin, size_t end)
+    {
+        for (size_t i = begin; i < end; ++i)
+        {
+            GravitationalBody& body = bodies[i];
+            bounceInsideWalls(body.position.x_val, body.velocity.x_val, body.radius, low.x_val, high.x_val);
+            bounceInsideWalls(body.position.y_val, body.velocity.y_val, body.radius, low.y_val, high.y_val);
+        }
+    };
+    workers.runInChunks(bodies.size(), bounceBodies);
+}
+
+void PhysicsSystem::bounceOffWorldWalls(UniverseState& universe_state, BodyGroup group)
+{
+    DynamoEngine::ProfileScope timer(m_profiler, m_profile.walls_and_box, m_profiling_real_tick);
+    if (!universe_state.reflective_walls)
+    {
+        return;
+    }
+    const DynamoEngine::Vector2D& low = universe_state.world_min_corner;
+    const DynamoEngine::Vector2D& high = universe_state.world_max_corner;
+    if (includesPlanetsAndShip(group))
+    {
+        bounceListInsideWalls(universe_state.macro_bodies, low, high, m_worker_pool);
+        if (universe_state.has_ship)
+        {
+            universe_state.ship.bounceInsideWalls(low, high, WALL_RESTITUTION);
+        }
+    }
+    if (includesDebris(group))
+    {
+        bounceListInsideWalls(universe_state.particles, low, high, m_worker_pool);
+    }
+}
+
+// A body against the collision box's edges, from whichever side it was on at the start of the tick (`previous`)
+static void bounceOffBox(DynamoEngine::Vector2D& position, DynamoEngine::Vector2D& velocity,
+                         const DynamoEngine::Vector2D& previous, double radius, const DynamoEngine::Vector2D& box_min,
+                         const DynamoEngine::Vector2D& box_max)
+{
+    const bool was_inside = previous.x_val >= box_min.x_val && previous.x_val <= box_max.x_val &&
+                            previous.y_val >= box_min.y_val && previous.y_val <= box_max.y_val;
+    if (was_inside)
+    {
+        bounceInsideWalls(position.x_val, velocity.x_val, radius, box_min.x_val, box_max.x_val);
+        bounceInsideWalls(position.y_val, velocity.y_val, radius, box_min.y_val, box_max.y_val);
+        return;
+    }
+
+    // From outside: if it now overlaps the box, push it back out through the side it came from
+    const bool overlaps = position.x_val + radius > box_min.x_val && position.x_val - radius < box_max.x_val &&
+                          position.y_val + radius > box_min.y_val && position.y_val - radius < box_max.y_val;
+    if (!overlaps)
+    {
+        return;
+    }
+    if (previous.x_val < box_min.x_val)
+    {
+        position.x_val = box_min.x_val - radius;
+        if (velocity.x_val > 0.0)
+            velocity.x_val = -velocity.x_val * WALL_RESTITUTION;
+    }
+    else if (previous.x_val > box_max.x_val)
+    {
+        position.x_val = box_max.x_val + radius;
+        if (velocity.x_val < 0.0)
+            velocity.x_val = -velocity.x_val * WALL_RESTITUTION;
+    }
+    else if (previous.y_val < box_min.y_val)
+    {
+        position.y_val = box_min.y_val - radius;
+        if (velocity.y_val > 0.0)
+            velocity.y_val = -velocity.y_val * WALL_RESTITUTION;
+    }
+    else
+    {
+        position.y_val = box_max.y_val + radius;
+        if (velocity.y_val < 0.0)
+            velocity.y_val = -velocity.y_val * WALL_RESTITUTION;
+    }
+}
+
+void PhysicsSystem::rememberCollisionBoxSides(const UniverseState& universe_state)
+{
+    DynamoEngine::ProfileScope timer(m_profiler, m_profile.walls_and_box, m_profiling_real_tick);
+    m_box_sides_macro_bodies.clear();
+    m_box_sides_particles.clear();
+    if (!universe_state.has_collision_box)
+    {
+        return;
+    }
+    for (const GravitationalBody& body : universe_state.macro_bodies)
+    {
+        m_box_sides_macro_bodies.push_back(body.position);
+    }
+    const std::vector<GravitationalBody>& particles = universe_state.particles;
+    m_box_sides_particles.resize(particles.size());
+    auto rememberParticleSides = [&](size_t begin, size_t end)
+    {
+        for (size_t i = begin; i < end; ++i)
+        {
+            m_box_sides_particles[i] = particles[i].position;
+        }
+    };
+    m_worker_pool.runInChunks(particles.size(), rememberParticleSides);
+}
+
+// Each body against the box, judged from `remembered` (BeforeCollisions) or from its previousPosition (StartOfStep).
+// Bodies added since the sides were remembered (new debris) are judged from where they are.
+static void bounceListOffBox(std::vector<GravitationalBody>& bodies,
+                             const std::vector<DynamoEngine::Vector2D>& remembered, bool use_remembered,
+                             const DynamoEngine::Vector2D& box_min, const DynamoEngine::Vector2D& box_max,
+                             DynamoEngine::WorkerPool& workers)
+{
+    // Each body only changes itself, so the bodies can be split between threads in any way
+    auto bounceBodies = [&](size_t begin, size_t end)
+    {
+        for (size_t i = begin; i < end; ++i)
+        {
+            GravitationalBody& body = bodies[i];
+            DynamoEngine::Vector2D side_reference = body.previousPosition;
+            if (use_remembered)
+            {
+                side_reference = (i < remembered.size()) ? remembered[i] : body.position;
+            }
+            bounceOffBox(body.position, body.velocity, side_reference, body.radius, box_min, box_max);
+        }
+    };
+    workers.runInChunks(bodies.size(), bounceBodies);
+}
+
+void PhysicsSystem::bounceOffCollisionBox(UniverseState& universe_state, BoxSides sides, BodyGroup group)
+{
+    DynamoEngine::ProfileScope timer(m_profiler, m_profile.walls_and_box, m_profiling_real_tick);
+    if (!universe_state.has_collision_box)
+    {
+        return;
+    }
+    const DynamoEngine::Vector2D& box_min = universe_state.collision_box_min_corner;
+    const DynamoEngine::Vector2D& box_max = universe_state.collision_box_max_corner;
+    const bool use_remembered = (sides == BoxSides::BeforeCollisions);
+    if (includesPlanetsAndShip(group))
+    {
+        bounceListOffBox(universe_state.macro_bodies, m_box_sides_macro_bodies, use_remembered, box_min, box_max,
+                         m_worker_pool);
+        if (universe_state.has_ship)
+        {
+            universe_state.ship.bounceOffBox(box_min, box_max, WALL_RESTITUTION);
+        }
+    }
+    if (includesDebris(group))
+    {
+        bounceListOffBox(universe_state.particles, m_box_sides_particles, use_remembered, box_min, box_max,
+                         m_worker_pool);
+    }
 }
 
 void PhysicsSystem::cleanUp()
@@ -95,6 +383,18 @@ void PhysicsSystem::removeNewestSpawn(UniverseState& universe_state)
 static inline CollisionInfo getCollisionInfo(const GravitationalBody& a, const GravitationalBody& b)
 {
     DynamoEngine::Vector2D r_vector = b.position - a.position;
+
+    // Quick rejection first, without the square root and division below: most pairs the grid hands out don't touch.
+    // Compares squared distances, with a margin of a billionth so that pairs right at the edge still go to the exact
+    // test below: the answer is always the same as the exact test's.
+    double reach = a.radius + b.radius;
+    if (r_vector.squareMagnitude() > reach * reach * (1.0 + 1e-9))
+    {
+        CollisionInfo no_contact = {};
+        no_contact.shouldCollide = false;
+        return no_contact;
+    }
+
     double distance = r_vector.magnitude();
     DynamoEngine::Vector2D unit_normal_vector =
         (distance > 1e-8) ? (r_vector / distance) : DynamoEngine::Vector2D(1.0, 0.0);
@@ -105,8 +405,8 @@ static inline CollisionInfo getCollisionInfo(const GravitationalBody& a, const G
     bool should_collide = (distance < b.radius + a.radius);
     double approaching_speed = -normal_speed; // positive if bodies are moving towards each other
     bool should_blow_up = (approaching_speed >= MIN_SHATTER_SPEED);
-    return {distance,       unit_normal_vector, relative_velocity_vector, normal_speed, abs_normal_speed,
-            should_collide, should_blow_up};
+    return {distance,         unit_normal_vector, relative_velocity_vector, normal_speed,
+            abs_normal_speed, should_collide,     should_blow_up,           &a};
 }
 
 static inline GravitationalBodyPair pickMassPair(GravitationalBody& a, GravitationalBody& b)
@@ -123,9 +423,8 @@ void PhysicsSystem::handleCollisionEvents(UniverseState& universe_state)
     // Shatters during these passes put their fragments in m_pending_fragments, not in particles
     handleMacroMacroCollisions(universe_state);
     handleMacroParticleCollisions(universe_state);
-    handleParticleParticleCollisions(universe_state);
     handleShipCollisions(universe_state);
-    handleParticleParticleCollisions(universe_state);
+    // (Debris-debris contacts come later in the tick: integrateUniversePhysics)
 
     // All loops over particles are finished: now it's safe to grow the vector
     std::vector<GravitationalBody>& particles = universe_state.particles;
@@ -140,6 +439,7 @@ size_t PhysicsSystem::liveParticleCount(const UniverseState& universe_state) con
 
 void PhysicsSystem::handleMacroMacroCollisions(UniverseState& universe_state)
 {
+    DynamoEngine::ProfileScope timer(m_profiler, m_profile.planet_collisions, m_profiling_real_tick);
     std::vector<GravitationalBody>& macro_body_list = universe_state.macro_bodies;
     size_t num_macro_bodies = macro_body_list.size();
 
@@ -179,6 +479,7 @@ void PhysicsSystem::handleMacroMacroCollisions(UniverseState& universe_state)
 
 void PhysicsSystem::handleMacroParticleCollisions(UniverseState& universe_state)
 {
+    DynamoEngine::ProfileScope timer(m_profiler, m_profile.planet_debris_collisions, m_profiling_real_tick);
     std::vector<GravitationalBody>& particles = universe_state.particles;
     std::vector<GravitationalBody>& macro_bodies = universe_state.macro_bodies;
 
@@ -218,44 +519,66 @@ void PhysicsSystem::handleParticleParticleCollisions(UniverseState& universe_sta
 {
     std::vector<GravitationalBody>& particles = universe_state.particles;
 
-    particleGrid.build(particles);
+    {
+        DynamoEngine::ProfileScope timer(m_profiler, m_profile.debris_grid, m_profiling_real_tick);
+        particleGrid.build(particles);
+    }
+    DynamoEngine::ProfileScope timer(m_profiler, m_profile.debris_pairs, m_profiling_real_tick); // the rest
+
+    // Alternate the sweep direction every tick. The pairs are resolved one after another and each push changes what
+    // the next pair sees, so a sweep that always runs the same way (left to right: the debris is sorted by position)
+    // pushes everything a little in that direction every tick. Piles pack tighter, and a cloud can slowly pick up a
+    // spin. Sweeping back the other way every other tick cancels that bias out.
+    m_sweep_debris_backward = !m_sweep_debris_backward;
 
     std::vector<size_t> candidates;
-    size_t num_particles = particles.size();
-
-    for (size_t i = 0; i < num_particles; ++i)
+    const size_t num_particles = particles.size();
+    for (size_t step = 0; step < num_particles; ++step)
     {
-        if (!particles[i].isCollidable || particles[i].isMarkedForDeletion)
+        size_t i = m_sweep_debris_backward ? (num_particles - 1 - step) : step;
+        resolveContactsOfParticle(i, m_sweep_debris_backward, universe_state, candidates);
+    }
+}
+
+void PhysicsSystem::resolveContactsOfParticle(size_t i, bool backward, UniverseState& universe_state,
+                                              std::vector<size_t>& candidates)
+{
+    std::vector<GravitationalBody>& particles = universe_state.particles;
+    if (!particles[i].isCollidable || particles[i].isMarkedForDeletion)
+    {
+        return;
+    }
+
+    particleGrid.queryCandidates(i, candidates);
+    const size_t candidate_count = candidates.size();
+    for (size_t step = 0; step < candidate_count; ++step)
+    {
+        // Backward sweeps take the candidates in reverse too, so the whole order of pairs is reversed
+        size_t j = backward ? candidates[candidate_count - 1 - step] : candidates[step];
+        if (!particles[j].isCollidable || particles[j].isMarkedForDeletion)
         {
             continue;
         }
 
-        particleGrid.queryCandidates(i, particles, candidates);
-        for (size_t j : candidates)
+        CollisionInfo collision_info = getCollisionInfo(particles[i], particles[j]);
+        if (!collision_info.shouldCollide)
         {
-            if (!particles[j].isCollidable || particles[j].isMarkedForDeletion)
-            {
-                continue;
-            }
+            continue;
+        }
 
-            CollisionInfo collision_info = getCollisionInfo(particles[i], particles[j]);
-            if (!collision_info.shouldCollide)
-            {
-                continue;
-            }
-
-            GravitationalBodyPair grav_body_pair = pickMassPair(particles[i], particles[j]);
-            handleDynamicCollision(grav_body_pair, collision_info, universe_state);
-            // particles[i] may have just been absorbed: it's gone, so it can't hit anything else this tick
-            if (particles[i].isMarkedForDeletion)
-            {
-                break;
-            }
+        GravitationalBodyPair grav_body_pair = pickMassPair(particles[i], particles[j]);
+        handleDynamicCollision(grav_body_pair, collision_info, universe_state);
+        // particles[i] may have just been absorbed: it's gone, so it can't hit anything else this tick
+        if (particles[i].isMarkedForDeletion)
+        {
+            return;
         }
     }
 }
+
 void PhysicsSystem::handleShipCollisions(UniverseState& universe_state)
 {
+    DynamoEngine::ProfileScope timer(m_profiler, m_profile.ship_collisions, m_profiling_real_tick);
     if (!universe_state.has_ship)
     {
         return;
@@ -348,7 +671,7 @@ void PhysicsSystem::handleDynamicCollision(GravitationalBodyPair& grav_body_pair
 
     if (heavier.isBounce || lighter.isBounce)
     {
-        handleElasticCollisions(lighter, heavier);
+        bounceUsingCollisionInfo(lighter, heavier, collisionInfo);
         return;
     }
 
@@ -364,11 +687,13 @@ void PhysicsSystem::handleDynamicCollision(GravitationalBodyPair& grav_body_pair
 
         if (heavier_shatters)
         {
-            substituteWithParticlesFromImpact(heavier, m_pending_fragments, DEFAULT_FRAGMENT_COUNT, impact_point);
+            substituteWithParticlesFromImpact(heavier, m_pending_fragments, DEFAULT_FRAGMENT_COUNT, impact_point,
+                                              bodyRandomKey(universe_state, heavier));
         }
         if (lighter_shatters)
         {
-            substituteWithParticlesFromImpact(lighter, m_pending_fragments, DEFAULT_FRAGMENT_COUNT, impact_point);
+            substituteWithParticlesFromImpact(lighter, m_pending_fragments, DEFAULT_FRAGMENT_COUNT, impact_point,
+                                              bodyRandomKey(universe_state, lighter));
         }
         return;
     }
@@ -376,7 +701,7 @@ void PhysicsSystem::handleDynamicCollision(GravitationalBodyPair& grav_body_pair
     if (collisionInfo.absNormalSpeed >= MAX_ACCRETION_COLLISION_SPEED)
     {
         // Too fast to cleanly merge, not fast enough to shatter: always bounce.
-        handleElasticCollisions(lighter, heavier);
+        bounceUsingCollisionInfo(lighter, heavier, collisionInfo);
         return;
     }
 
@@ -395,6 +720,9 @@ void PhysicsSystem::handleDynamicCollision(GravitationalBodyPair& grav_body_pair
         accretion_ratio_threshold = MIN_PARTICLE_PARTICLE_ACCRETION_THRESHOLD_RATIO;
     }
 
+    // The ratio compares the SIZES of the masses (pickMassPair uses abs), so opposite signs follow the same rule: small
+    // negative debris eats a planet down (handleAccretion subtracts) until the planet is under 10x its size, then
+    // bounces off it like any gentle contact.
     if (lighter.isAccretable && grav_body_pair.ratio >= accretion_ratio_threshold)
     {
         // Macro bodies crumble into fragments that then accrete individually; particles merge directly.
@@ -405,12 +733,13 @@ void PhysicsSystem::handleDynamicCollision(GravitationalBodyPair& grav_body_pair
         {
             DynamoEngine::Vector2D toward_lighter = (lighter.position - heavier.position).normalize();
             DynamoEngine::Vector2D contact_point = heavier.position + toward_lighter * heavier.radius;
-            substituteWithParticlesFromImpact(lighter, m_pending_fragments, DEFAULT_FRAGMENT_COUNT / 3, contact_point);
+            substituteWithParticlesFromImpact(lighter, m_pending_fragments, DEFAULT_FRAGMENT_COUNT / 3, contact_point,
+                                              bodyRandomKey(universe_state, lighter));
         }
         else if (heavier.isParticle)
         {
             // Particles can't accrete, so we just handle an elastic collision.
-            handleElasticCollisions(lighter, heavier);
+            bounceUsingCollisionInfo(lighter, heavier, collisionInfo);
         }
         else
         {
@@ -419,36 +748,61 @@ void PhysicsSystem::handleDynamicCollision(GravitationalBodyPair& grav_body_pair
     }
     else
     {
-        handleElasticCollisions(lighter, heavier);
+        bounceUsingCollisionInfo(lighter, heavier, collisionInfo);
     }
 }
 // The unit vector pointing from `from` to `to`. Two bodies exactly on top of each other have no such direction, so a
-// random one is used instead: any direction pushes them apart, and a random one keeps a stack of exactly-overlapping
-// pairs (e.g. two identical clusters spawned on the same spot) from all sliding the same way.
+// "random" one is used instead: any direction pushes them apart, and a different one per pair keeps a stack of
+// exactly-overlapping pairs (e.g. two identical clusters spawned on the same spot) from all sliding the same way.
+// Hashed from the two positions' exact bits, so the same pair always gets the same direction.
 static DynamoEngine::Vector2D directionFromTo(const DynamoEngine::Vector2D& from, const DynamoEngine::Vector2D& to)
 {
     DynamoEngine::Vector2D offset = to - from;
     double distance = offset.magnitude();
     if (firstWithinEpsilonOfSecond(distance, 0.0))
     {
-        double angle = randomDouble(0.0, DynamoEngine::TWO_PI);
-        return {std::cos(angle), std::sin(angle)};
+        uint64_t hash =
+            DynamoEngine::combineHash(DynamoEngine::doubleBits(from.x_val), DynamoEngine::doubleBits(from.y_val));
+        hash = DynamoEngine::combineHash(hash, DynamoEngine::doubleBits(to.x_val));
+        hash = DynamoEngine::combineHash(hash, DynamoEngine::doubleBits(to.y_val));
+        double angle = DynamoEngine::hashToRange(hash, 0.0, DynamoEngine::TWO_PI);
+        return {DynamoEngine::deterministicCos(angle), DynamoEngine::deterministicSin(angle)};
     }
     return offset / distance;
 }
 
-void PhysicsSystem::handleElasticCollisions(GravitationalBody& smallerBody, GravitationalBody& largerBody)
+void PhysicsSystem::bounceUsingCollisionInfo(GravitationalBody& lighter, GravitationalBody& heavier,
+                                             const CollisionInfo& collision_info)
+{
+    DynamoEngine::Vector2D lighter_to_heavier;
+    if (firstWithinEpsilonOfSecond(collision_info.distance, 0.0))
+    {
+        // Exactly on top of each other: there is no direction to reuse, so directionFromTo picks a random one
+        lighter_to_heavier = directionFromTo(lighter.position, heavier.position);
+    }
+    else if (collision_info.bodyA == &lighter)
+    {
+        lighter_to_heavier = collision_info.unitNormalVector; // it points from body A (the lighter) to the heavier
+    }
+    else
+    {
+        lighter_to_heavier = collision_info.unitNormalVector * -1.0; // body A is the heavier one: turn it around
+    }
+    handleElasticCollisions(lighter, heavier, collision_info.distance, lighter_to_heavier);
+}
+
+void PhysicsSystem::handleElasticCollisions(GravitationalBody& smallerBody, GravitationalBody& largerBody,
+                                            double distance, const DynamoEngine::Vector2D& smaller_to_larger)
 {
     if (smallerBody.isForceStatic && largerBody.isForceStatic)
     {
-        double distance = (largerBody.position - smallerBody.position).magnitude();
-        DynamoEngine::Vector2D n = directionFromTo(smallerBody.position, largerBody.position); // smaller -> larger
+        const DynamoEngine::Vector2D& n = smaller_to_larger;
 
         double closing_speed = (smallerBody.velocity - largerBody.velocity).dot(n); // > 0: the gap is shrinking
         if (closing_speed > 0.0)
         {
             // Equal masses: the closing speed is turned around (times the loss factor), half the change on each
-            DynamoEngine::Vector2D velocity_change = n * ((1.0 + ELASTIC_LOSS_FACTOR) * closing_speed / 2.0);
+            DynamoEngine::Vector2D velocity_change = n * ((1.0 + ELASTIC_RESTITUTION) * closing_speed / 2.0);
             smallerBody.velocity -= velocity_change;
             largerBody.velocity += velocity_change;
         }
@@ -467,9 +821,8 @@ void PhysicsSystem::handleElasticCollisions(GravitationalBody& smallerBody, Grav
         GravitationalBody& dyn = smallerBody.isForceStatic ? largerBody : smallerBody;
         GravitationalBody& stat = smallerBody.isForceStatic ? smallerBody : largerBody;
 
-        double distance = (dyn.position - stat.position).magnitude();
-        DynamoEngine::Vector2D n =
-            directionFromTo(stat.position, dyn.position); // from the static body to the other one
+        // From the static body to the other one
+        DynamoEngine::Vector2D n = smallerBody.isForceStatic ? smaller_to_larger : smaller_to_larger * -1.0;
 
         // The closing speed RELATIVE to the static body: a static body can be drifting, so the other body's own
         // velocity isn't enough (a resting body hit by a drifting static one would otherwise feel nothing and get
@@ -477,7 +830,7 @@ void PhysicsSystem::handleElasticCollisions(GravitationalBody& smallerBody, Grav
         double v_n = (dyn.velocity - stat.velocity).dot(n);
         if (v_n < 0.0)
         {
-            dyn.velocity -= n * (1.0 + ELASTIC_LOSS_FACTOR) * v_n;
+            dyn.velocity -= n * (1.0 + ELASTIC_RESTITUTION) * v_n;
         }
 
         // Push the other body all the way out: the static one can't move, and a drifting static body would otherwise
@@ -495,13 +848,15 @@ void PhysicsSystem::handleElasticCollisions(GravitationalBody& smallerBody, Grav
         return;
     }
 
-    double distance = (largerBody.position - smallerBody.position).magnitude();
-    DynamoEngine::Vector2D normal_vector =
-        directionFromTo(smallerBody.position, largerBody.position); // smaller -> larger
+    const DynamoEngine::Vector2D& normal_vector = smaller_to_larger;
     double v_smaller_n = smallerBody.velocity.dot(normal_vector);
     double v_larger_n = largerBody.velocity.dot(normal_vector);
-    double m_smaller = smallerBody.mass;
-    double m_larger = largerBody.mass;
+    // A bounce uses the SIZE of each mass (std::abs), so a negative-mass body bounces like a normal one of the same
+    // size (its gravity still has the negative sign). With the signed masses this formula divides by
+    // m_smaller + m_larger, which is 0 for -m hitting +m, and for unequal opposite-sign masses it multiplies the
+    // speed on every contact (-2m hitting +m: about 3x per bounce), so a pile reached infinite speed within a second.
+    double m_smaller = std::abs(smallerBody.mass);
+    double m_larger = std::abs(largerBody.mass);
 
     // Only bounce bodies that are moving TOWARD each other. Overlapping bodies that are already separating (e.g.
     // fragments born overlapping) must keep separating -- bouncing them would flip them back together every tick, so
@@ -514,8 +869,8 @@ void PhysicsSystem::handleElasticCollisions(GravitationalBody& smallerBody, Grav
         double v_larger_n_new =
             (v_larger_n * (m_larger - m_smaller) + 2 * m_smaller * v_smaller_n) / (m_smaller + m_larger);
 
-        smallerBody.velocity += normal_vector * (v_smaller_n_new - v_smaller_n) * ELASTIC_LOSS_FACTOR;
-        largerBody.velocity += normal_vector * (v_larger_n_new - v_larger_n) * ELASTIC_LOSS_FACTOR;
+        smallerBody.velocity += normal_vector * (v_smaller_n_new - v_smaller_n) * ELASTIC_RESTITUTION;
+        largerBody.velocity += normal_vector * (v_larger_n_new - v_larger_n) * ELASTIC_RESTITUTION;
     }
 
     double penetration = (smallerBody.radius + largerBody.radius) - distance;
@@ -567,6 +922,8 @@ void PhysicsSystem::handleAccretion(GravitationalBodyPair& grav_body_pair)
         return;
     }
 
+    // Opposite signs subtract. The merge rule needs a 10x size ratio, so at least 90% of the heavier mass is always
+    // left: new_mass never gets near 0 (dividing the momentum by it below stays safe) and never flips sign.
     double new_mass = heavier.mass + lighter.mass;
     // Force-static bodies count as infinitely heavy wherever momentum is exchanged (GravitationalBody::isForceStatic)
     if (heavier.isForceStatic)
@@ -583,7 +940,7 @@ void PhysicsSystem::handleAccretion(GravitationalBodyPair& grav_body_pair)
     {
         heavier.velocity = (heavier.velocity * heavier.mass + lighter.velocity * lighter.mass) / new_mass;
     }
-    heavier.radius *= pow(new_mass / heavier.mass, 1.0 / 3.0);
+    heavier.radius *= DynamoEngine::deterministicCbrt(new_mass / heavier.mass); // radius grows as the cube root of mass
     heavier.mass = new_mass;
     heavier.invMass = 1.0 / heavier.mass;
 
@@ -638,15 +995,19 @@ void PhysicsSystem::promoteOversizedParticles(UniverseState& universe_state)
 
 void PhysicsSystem::substituteWithParticles(GravitationalBody& original_body,
                                             std::vector<GravitationalBody>& fragments_out,
-                                            uint32_t target_fragment_count)
+                                            uint32_t target_fragment_count, uint64_t random_key)
 {
     size_t first_new_fragment = fragments_out.size();
     layOutAndPopulateFragments(original_body, target_fragment_count, fragments_out);
 
-    // Each fragment keeps roughly the original's velocity, randomly scaled so the pieces spread out
+    // Each fragment keeps roughly the original's velocity, randomly scaled so the pieces spread out. "Random" means
+    // hashed from the body's key and the fragment's number: the same every run.
+    uint64_t speed_key = DynamoEngine::combineHash(random_key, RANDOM_PURPOSE_FRAGMENT_SPEED);
     for (size_t i = first_new_fragment; i < fragments_out.size(); ++i)
     {
-        fragments_out[i].velocity = original_body.velocity * randomDouble(0.8, 1.1);
+        uint64_t fragment_number = i - first_new_fragment;
+        double speed_scale = DynamoEngine::hashToRange(DynamoEngine::combineHash(speed_key, fragment_number), 0.8, 1.1);
+        fragments_out[i].velocity = original_body.velocity * speed_scale;
     }
 
     original_body.isMarkedForDeletion = true;
@@ -655,25 +1016,29 @@ void PhysicsSystem::substituteWithParticles(GravitationalBody& original_body,
 void PhysicsSystem::substituteWithParticlesFromImpact(GravitationalBody& original_body,
                                                       std::vector<GravitationalBody>& fragments_out,
                                                       uint32_t target_fragment_count,
-                                                      const DynamoEngine::Vector2D& impactPoint)
+                                                      const DynamoEngine::Vector2D& impactPoint, uint64_t random_key)
 {
     const double R = original_body.radius;
     const double original_mass = original_body.mass;
 
     size_t start_index = fragments_out.size(); // this body's fragments are the ones added after this point
 
-    substituteWithParticles(original_body, fragments_out, target_fragment_count);
+    substituteWithParticles(original_body, fragments_out, target_fragment_count, random_key);
 
     // Grow radius with distance from the impact point: near-impact fragments stay small and
     // pulverized, far-side fragments stay large and coherent -- keyed off the actual contact
     // point (not the body's own center), so a graze reads differently from a direct hit.
     double total_weighted_volume = 0.0;
+    uint64_t size_key = DynamoEngine::combineHash(random_key, RANDOM_PURPOSE_FRAGMENT_SIZE);
     for (size_t i = start_index; i < fragments_out.size(); ++i)
     {
         GravitationalBody& p = fragments_out[i];
         double distance = (p.position - impactPoint).magnitude();
         double t = std::clamp(distance / (2.0 * R), 0.0, 1.0);
-        double size_multiplier = 1.0 + t * (IMPACT_SKEW_GROWTH_FACTOR - 1.0) * randomDouble(0.5, 0.9);
+        uint64_t fragment_number = i - start_index;
+        double random_growth =
+            DynamoEngine::hashToRange(DynamoEngine::combineHash(size_key, fragment_number), 0.5, 0.9);
+        double size_multiplier = 1.0 + t * (IMPACT_SKEW_GROWTH_FACTOR - 1.0) * random_growth;
         p.radius *= size_multiplier;
         total_weighted_volume += p.radius * p.radius * p.radius;
     }
@@ -690,50 +1055,88 @@ void PhysicsSystem::substituteWithParticlesFromImpact(GravitationalBody& origina
 
 // --------- GRAVITY --------- //
 
-void PhysicsSystem::recomputeAllForces(UniverseState& universe_state)
+void PhysicsSystem::recomputeForces(UniverseState& universe_state, BodyGroup group)
 {
-    addGravityBetweenGravBodies(universe_state);
-    addGravityBetweenShipAndBodies(universe_state);
-    // Update other forces
+    if (includesPlanetsAndShip(group))
+    {
+        addGravityOnPlanets(universe_state);
+        addGravityBetweenShipAndBodies(universe_state);
+    }
+    if (includesDebris(group))
+    {
+        addGravityOnDebris(universe_state);
+    }
 }
 
-void PhysicsSystem::addGravityBetweenGravBodies(UniverseState& universe_state)
+// The gravity force on `body` from `other`, softened so it stays finite up close (`other` feels the opposite)
+static DynamoEngine::Vector2D gravityForce(const GravitationalBody& body, const GravitationalBody& other)
+{
+    if (firstWithinEpsilonOfSecond(body.mass, 0.0) || firstWithinEpsilonOfSecond(other.mass, 0.0))
+    {
+        return {0.0, 0.0};
+    }
+    double softening = (body.radius + other.radius) / 2.0;
+    DynamoEngine::Vector2D direction = other.position - body.position;
+    double distance = sqrt(direction.squareMagnitude() + softening * softening);
+    double distance_cubed = distance * distance * distance;
+    // direction isn't normalized: its length r is folded into r^3
+    return direction * ((GRAVITATIONAL_CONSTANT * body.mass * other.mass) / distance_cubed);
+}
+
+void PhysicsSystem::addGravityOnPlanets(UniverseState& universe_state)
 {
     std::vector<GravitationalBody>& macro_bodies = universe_state.macro_bodies;
-    std::vector<GravitationalBody>& particles = universe_state.particles;
-    size_t num_macro_bodies = macro_bodies.size();
-    size_t num_particles = particles.size();
-
-    // Macro-Macro gravity
-    for (size_t i = 0; i < num_macro_bodies; i++)
     {
-        for (size_t j = i + 1; j < num_macro_bodies; ++j)
+        DynamoEngine::ProfileScope timer(m_profiler, m_profile.planet_gravity, m_profiling_real_tick);
+        for (size_t i = 0; i < macro_bodies.size(); i++)
         {
-            addGravityBetweenGravBodyPair(macro_bodies[i], macro_bodies[j]);
+            for (size_t j = i + 1; j < macro_bodies.size(); ++j)
+            {
+                addGravityBetweenGravBodyPair(macro_bodies[i], macro_bodies[j]);
+            }
         }
     }
-
-    // Particle-Macro gravity. Particles still don't gravitate with each other -- that stays
-    // an explicit simplification (would be O(n^2) or need Barnes-Hut, both out of scope here).
-    for (size_t i = 0; i < num_particles; ++i)
+    DynamoEngine::ProfileScope timer(m_profiler, m_profile.debris_planet_gravity, m_profiling_real_tick);
+    for (const GravitationalBody& particle : universe_state.particles)
     {
-        for (size_t j = 0; j < num_macro_bodies; ++j)
+        for (GravitationalBody& planet : macro_bodies)
         {
-            addGravityBetweenGravBodyPair(particles[i], macro_bodies[j]);
+            if (!planet.isForceStatic)
+            {
+                planet.netForce -= gravityForce(particle, planet);
+            }
         }
     }
-
-    // TODO: Review? -- Works now with elastic collision fix, need to majorly optimize
-    // for (size_t i = 0; i < num_particles; ++i)
-    // {
-    //     for (size_t j = i + 1; j < num_particles; ++j)
-    //     {
-    //         addGravityBetweenGravBodyPair(particles[i], particles[j]);
-    //     }
-    // }
 }
+
+void PhysicsSystem::addGravityOnDebris(UniverseState& universe_state)
+{
+    DynamoEngine::ProfileScope timer(m_profiler, m_profile.debris_planet_gravity, m_profiling_real_tick);
+    std::vector<GravitationalBody>& particles = universe_state.particles;
+    const std::vector<GravitationalBody>& planets = universe_state.macro_bodies;
+    // Each particle only changes its own netForce, so the particles can be split between threads in any way
+    auto addPlanetGravityToParticles = [&](size_t begin, size_t end)
+    {
+        for (size_t i = begin; i < end; ++i)
+        {
+            GravitationalBody& particle = particles[i];
+            if (particle.isForceStatic)
+            {
+                continue;
+            }
+            for (const GravitationalBody& planet : planets)
+            {
+                particle.netForce += gravityForce(particle, planet);
+            }
+        }
+    };
+    m_worker_pool.runInChunks(particles.size(), addPlanetGravityToParticles);
+    // Debris-debris gravity stays off: every pair is O(n^2) (a grid method is planned instead)
+}
+
 void PhysicsSystem::addGravityBetweenShipAndBodies(UniverseState& universe_state)
 {
+    DynamoEngine::ProfileScope timer(m_profiler, m_profile.ship_gravity, m_profiling_real_tick);
     // Two-way gravity between the ship and every planet (Newton's third law): the same pull acts on both, in
     // opposite directions. The ship is so much lighter than any planet that planets barely notice it.
     if (!universe_state.has_ship)
@@ -757,7 +1160,7 @@ void PhysicsSystem::addGravityBetweenShipAndBodies(UniverseState& universe_state
         double softened_distance = std::sqrt(direction.squareMagnitude() + softening * softening);
         double softened_distance_cubed = softened_distance * softened_distance * softened_distance;
 
-        // The pull on the ship, toward the planet (direction isn't normalised: its length r is folded into r^3)
+        // The pull on the ship, toward the planet (direction isn't normalized: its length r is folded into r^3)
         DynamoEngine::Vector2D force =
             direction * (GRAVITATIONAL_CONSTANT * ship.mass() * body.mass / softened_distance_cubed);
         total_force_on_ship += force;
@@ -772,43 +1175,15 @@ void PhysicsSystem::addGravityBetweenShipAndBodies(UniverseState& universe_state
 
 void PhysicsSystem::addGravityBetweenGravBodyPair(GravitationalBody& firstBody, GravitationalBody& secondBody)
 {
-    if (firstWithinEpsilonOfSecond(firstBody.mass, 0.0) || firstWithinEpsilonOfSecond(secondBody.mass, 0.0))
-    {
-        return;
-    }
-    // TODO: Review?
-    // if (firstWithinEpsilonOfSecond(firstBody.radius, 0.0) || firstWithinEpsilonOfSecond(secondBody.radius, 0.0))
-    // {
-    //     return;
-    // }
-    const double G = GRAVITATIONAL_CONSTANT;
-
-    double softening_constant = (firstBody.radius + secondBody.radius) / 2.0;
-    double epsilon_squared = softening_constant * softening_constant;
-
-    // 1. Calculate direction Vector
-    DynamoEngine::Vector2D direction_vector = secondBody.position - firstBody.position;
-
-    // 2. Calculate Distance Squared
-    double r_squared = direction_vector.squareMagnitude();
-
-    // 3. Calculate the Denominator Term (r^2 + epsilon^2)^(3/2)
-    double denominator_1 = sqrt(r_squared + epsilon_squared);
-    double denominator_3 = denominator_1 * denominator_1 * denominator_1;
-
-    // 4. Calculate Coefficient (F = direction vector * G * m1 * m2 /
-    // Denominator)
-    double coefficient = (G * firstBody.mass * secondBody.mass) / denominator_3;
-
-    // Force vector is C * direction_vector (r)
-    DynamoEngine::Vector2D force = direction_vector * coefficient;
-
-    // 6. Apply Forces (Newton's Third Law)
+    DynamoEngine::Vector2D force = gravityForce(firstBody, secondBody);
     if (!firstBody.isForceStatic)
+    {
         firstBody.netForce += force;
-
+    }
     if (!secondBody.isForceStatic)
+    {
         secondBody.netForce -= force;
+    }
 }
 
 // --------- GRAVITATIONAL BODY CREATION --------- //
@@ -833,7 +1208,7 @@ static inline void populateSpawnedBodyProperties(GravitationalBody& grav_body, c
     grav_body.isCollidable = !spawn_settings.is_ghost;
     grav_body.isForceStatic = spawn_settings.is_force_static;
     grav_body.isFragment = false;   // not a child of a collision
-    grav_body.isMacroGhost = false; // no spawn setting for it (physics still honours the flag)
+    grav_body.isMacroGhost = false; // no spawn setting for it (physics still honors the flag)
     grav_body.isPreview = false;
     grav_body.isShatterable = spawn_settings.is_shatterable;
     grav_body.isTransient = false;
@@ -849,7 +1224,8 @@ static inline void populateSpawnedBodyProperties(GravitationalBody& grav_body, c
 bool PhysicsSystem::makeSpawnPreviewBody(const SpawnProperties& spawn_aim, const SpawnSettings& spawn_settings,
                                          GravitationalBody& body_out) const
 {
-    // Same refusals as createMacroBody (the particle budget aside: a refused spawn simply won't happen)
+    // Same refusals as createMacroBody (the particle budget and the planet cap aside: a refused spawn simply won't
+    // happen)
     if (spawn_settings.radius <= 1.0 || firstWithinEpsilonOfSecond(spawn_settings.mass, 0.0))
     {
         return false;
@@ -868,6 +1244,11 @@ void PhysicsSystem::createMacroBody(UniverseState& universe_state, const SpawnPr
         return;
     }
     if (firstWithinEpsilonOfSecond(spawn_settings.mass, 0.0))
+    {
+        return;
+    }
+    // The planet cap (planets stay few; their traced lines are sized for at most this many)
+    if (macro_bodies.size() >= MAX_MACRO_BODIES)
     {
         return;
     }
@@ -915,7 +1296,8 @@ void PhysicsSystem::createParticleCluster(UniverseState& universe_state, const S
     universe_state.newest_spawn_id++;
     macro_body.macroIdentifier = universe_state.newest_spawn_id;
     size_t first_new_particle = particles.size();
-    substituteWithParticles(macro_body, particles, DEFAULT_FRAGMENT_COUNT); // no loop is running: add them directly
+    // No loop is running: add them directly
+    substituteWithParticles(macro_body, particles, DEFAULT_FRAGMENT_COUNT, bodyRandomKey(universe_state, macro_body));
     for (size_t i = first_new_particle; i < particles.size(); ++i)
     {
         particles[i].isAccretable = spawn_settings.is_accretable;
@@ -990,8 +1372,43 @@ size_t PhysicsSystem::potentialParticleCount(const UniverseState& universe_state
     return liveParticleCount(universe_state) + universe_state.macro_bodies.size() * DEFAULT_FRAGMENT_COUNT;
 }
 
+// True if the body's position and velocity are real numbers (not infinity, not NaN = "not a number")
+static bool hasFiniteMotion(const GravitationalBody& body)
+{
+    return std::isfinite(body.position.x_val) && std::isfinite(body.position.y_val) &&
+           std::isfinite(body.velocity.x_val) && std::isfinite(body.velocity.y_val);
+}
+
+// Safety net: marks every body whose motion has stopped being a real number for deletion, and returns how many.
+// Such a body is a bug somewhere upstream (a division by ~0), and it spreads: anything that touches or pulls on it
+// turns NaN too. It also wrecks the frame rate: the grid files every NaN position under one cell, and NaN fails the
+// "too far apart to touch" test (any comparison with NaN is false), so every NaN pair counts as a contact.
+// Deleting them costs a few bodies instead.
+static size_t markNonFiniteBodiesForDeletion(std::vector<GravitationalBody>& bodies)
+{
+    size_t marked = 0;
+    for (GravitationalBody& body : bodies)
+    {
+        if (!body.isMarkedForDeletion && !hasFiniteMotion(body))
+        {
+            body.isMarkedForDeletion = true;
+            marked += 1;
+        }
+    }
+    return marked;
+}
+
 void PhysicsSystem::cleanupGravBodies(UniverseState& universe_state)
 {
+    DynamoEngine::ProfileScope timer(m_profiler, m_profile.cleanup, m_profiling_real_tick);
+    size_t non_finite_count = markNonFiniteBodiesForDeletion(universe_state.macro_bodies) +
+                              markNonFiniteBodiesForDeletion(universe_state.particles);
+    // Said out loud so the bug behind it gets found (real ticks only: predictions run on copies of the same bodies)
+    if (non_finite_count > 0 && m_profiling_real_tick)
+    {
+        std::cerr << "PhysicsSystem: deleted " << non_finite_count
+                  << " bodies whose position or velocity was infinite or NaN (a physics bug upstream)\n";
+    }
     cleanupMacroBodies(universe_state);
     cleanupParticles(universe_state);
 }

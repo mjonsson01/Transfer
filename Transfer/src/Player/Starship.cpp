@@ -2,6 +2,7 @@
 #include "Starship.hpp"
 
 #include "DynamoEngine/Constants/GlobalConstants.hpp"
+#include "DynamoEngine/Math/DeterministicMath.hpp"
 
 Starship::Starship() { m_ship_size = 150.0; }
 
@@ -10,13 +11,13 @@ Starship::~Starship() {}
 DynamoEngine::Vector2D Starship::getPointingVector()
 {
     // rotation = 0 → pointing up (-y), matches your current nose placement
-    return DynamoEngine::Vector2D{std::sin(m_rotation), -std::cos(m_rotation)};
+    return DynamoEngine::Vector2D{DynamoEngine::deterministicSin(m_rotation), -DynamoEngine::deterministicCos(m_rotation)};
 }
 
 void Starship::buildGeometry(std::vector<StarshipVertex>& starshipVertexBuffer)
 {
-    // The sprite is one square of side shipSize (two triangles), centred where the old placeholder box was and
-    // rotated around that centre. Every corner is sent at its current AND its previous-tick position, so the vertex
+    // The sprite is one square of side shipSize (two triangles), centered where the old placeholder box was and
+    // rotated around that center. Every corner is sent at its current AND its previous-tick position, so the vertex
     // shader can interpolate between them (render alpha) like everything else in the world.
     float half = m_ship_size * 0.5f;
     float center_x = float(m_position.x_val) + half;
@@ -24,7 +25,7 @@ void Starship::buildGeometry(std::vector<StarshipVertex>& starshipVertexBuffer)
     float prev_center_x = float(m_prev_position.x_val) + half;
     float prev_center_y = float(m_prev_position.y_val) + half;
 
-    // Each corner: its offset from the centre before rotating, and which point of the image it shows.
+    // Each corner: its offset from the center before rotating, and which point of the image it shows.
     // u runs left -> right and v top -> bottom (0..1), so v = 0 is the PNG's top row: the nose.
     struct Corner
     {
@@ -53,8 +54,8 @@ void Starship::buildGeometry(std::vector<StarshipVertex>& starshipVertexBuffer)
 
 DynamoEngine::Vector2D Starship::rotatedOffset(DynamoEngine::Vector2D offset) const
 {
-    double cos_r = std::cos(m_rotation);
-    double sin_r = std::sin(m_rotation);
+    double cos_r = DynamoEngine::deterministicCos(m_rotation); // same on every machine
+    double sin_r = DynamoEngine::deterministicSin(m_rotation);
     return {offset.x_val * cos_r - offset.y_val * sin_r, offset.x_val * sin_r + offset.y_val * cos_r};
 }
 
@@ -64,11 +65,11 @@ std::vector<DynamoEngine::Vector2D> Starship::collisionPolygon() const
     corners.reserve(6);
     for (const DynamoEngine::Vector2D& corner_px : HITBOX_CORNERS_PX)
     {
-        // Image pixels -> offset from the sprite's centre, in world units: the image's centre is (0, 0), and the
+        // Image pixels -> offset from the sprite's center, in world units: the image's center is (0, 0), and the
         // whole image spans shipSize, exactly like the sprite's square
         DynamoEngine::Vector2D offset =
             (corner_px / HITBOX_IMAGE_SIZE_PX - DynamoEngine::Vector2D(0.5, 0.5)) * double(m_ship_size);
-        corners.push_back(center() + rotatedOffset(offset)); // same centre as the sprite
+        corners.push_back(center() + rotatedOffset(offset)); // same center as the sprite
     }
     return corners;
 }
@@ -129,12 +130,94 @@ void Starship::moveBy(const DynamoEngine::Vector2D& offset)
     m_position += offset;
 }
 
+void Starship::bounceInsideWalls(const DynamoEngine::Vector2D& box_min, const DynamoEngine::Vector2D& box_max,
+                                 double restitution)
+{
+    const double reach = boundingRadius();
+    DynamoEngine::Vector2D center_now = center();
+    DynamoEngine::Vector2D push = {0.0, 0.0};
+    if (center_now.x_val - reach < box_min.x_val)
+    {
+        push.x_val = box_min.x_val + reach - center_now.x_val;
+        if (m_velocity.x_val < 0.0)
+            m_velocity.x_val = -m_velocity.x_val * restitution;
+    }
+    else if (center_now.x_val + reach > box_max.x_val)
+    {
+        push.x_val = box_max.x_val - reach - center_now.x_val;
+        if (m_velocity.x_val > 0.0)
+            m_velocity.x_val = -m_velocity.x_val * restitution;
+    }
+    if (center_now.y_val - reach < box_min.y_val)
+    {
+        push.y_val = box_min.y_val + reach - center_now.y_val;
+        if (m_velocity.y_val < 0.0)
+            m_velocity.y_val = -m_velocity.y_val * restitution;
+    }
+    else if (center_now.y_val + reach > box_max.y_val)
+    {
+        push.y_val = box_max.y_val - reach - center_now.y_val;
+        if (m_velocity.y_val > 0.0)
+            m_velocity.y_val = -m_velocity.y_val * restitution;
+    }
+    m_position += push;
+}
+
+void Starship::bounceOffBox(const DynamoEngine::Vector2D& box_min, const DynamoEngine::Vector2D& box_max,
+                            double restitution)
+{
+    const DynamoEngine::Vector2D previous_center = center() - movementThisTick();
+    const bool was_inside = previous_center.x_val >= box_min.x_val && previous_center.x_val <= box_max.x_val &&
+                            previous_center.y_val >= box_min.y_val && previous_center.y_val <= box_max.y_val;
+    if (was_inside)
+    {
+        bounceInsideWalls(box_min, box_max, restitution);
+        return;
+    }
+
+    // From outside: if the bounding circle now overlaps the box, push it back out through the side it came from
+    const double reach = boundingRadius();
+    const DynamoEngine::Vector2D center_now = center();
+    const bool overlaps = center_now.x_val + reach > box_min.x_val && center_now.x_val - reach < box_max.x_val &&
+                          center_now.y_val + reach > box_min.y_val && center_now.y_val - reach < box_max.y_val;
+    if (!overlaps)
+    {
+        return;
+    }
+    DynamoEngine::Vector2D push = {0.0, 0.0};
+    if (previous_center.x_val < box_min.x_val)
+    {
+        push.x_val = box_min.x_val - reach - center_now.x_val;
+        if (m_velocity.x_val > 0.0)
+            m_velocity.x_val = -m_velocity.x_val * restitution;
+    }
+    else if (previous_center.x_val > box_max.x_val)
+    {
+        push.x_val = box_max.x_val + reach - center_now.x_val;
+        if (m_velocity.x_val < 0.0)
+            m_velocity.x_val = -m_velocity.x_val * restitution;
+    }
+    else if (previous_center.y_val < box_min.y_val)
+    {
+        push.y_val = box_min.y_val - reach - center_now.y_val;
+        if (m_velocity.y_val > 0.0)
+            m_velocity.y_val = -m_velocity.y_val * restitution;
+    }
+    else
+    {
+        push.y_val = box_max.y_val + reach - center_now.y_val;
+        if (m_velocity.y_val < 0.0)
+            m_velocity.y_val = -m_velocity.y_val * restitution;
+    }
+    m_position += push;
+}
+
 double Starship::boundingRadius() const
 {
     double farthest = 0.0;
     for (const DynamoEngine::Vector2D& corner_px : HITBOX_CORNERS_PX)
     {
-        // Same pixels -> world conversion as collisionPolygon (rotation doesn't change a distance from the centre)
+        // Same pixels -> world conversion as collisionPolygon (rotation doesn't change a distance from the center)
         DynamoEngine::Vector2D offset =
             (corner_px / HITBOX_IMAGE_SIZE_PX - DynamoEngine::Vector2D(0.5, 0.5)) * double(m_ship_size);
         farthest = std::max(farthest, offset.magnitude());

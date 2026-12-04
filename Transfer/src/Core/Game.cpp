@@ -4,20 +4,23 @@
 #include "Core/Game.hpp"
 
 // Standard Library Imports
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
 
 Game::Game()
-    : game_state(), ui_state(), m_player_input(), inputSystem(), physicsSystem(), renderSystem(game_state),
+    : game_state(), ui_state(), m_player_input(), inputSystem(), predictionPhysics(), renderSystem(game_state),
       audioSystem(), scenes(), m_profiler(PROFILER_WINDOW_FRAMES)
 {
     addTransferScenes(scenes, ui_state, game_state);
 
     m_profile.input = m_profiler.addSection("Input");
-    m_profile.spawns = m_profiler.addSection("Spawns");
+    m_profile.to_physics = m_profiler.addSection("To physics");
     m_profile.audio = m_profiler.addSection("Audio");
-    m_profile.physics = m_profiler.addSection("Physics");
+    m_profile.from_physics = m_profiler.addSection("From physics");
+    m_profile.physics_thread = m_profiler.addSection("Physics thread");
     m_profile.trajectories = m_profiler.addSection("Trajectories");
     m_profile.render = m_profiler.addSection("Render (CPU)");
     m_profile.frame_work = m_profiler.addSection("Frame work");
@@ -36,7 +39,8 @@ void Game::StartGame()
 {
     // Initialize any other useful game_state variables here.
     game_state.SetPlaying(true);
-    game_state.getUniverseStateMutable().has_ship = RUN_GAME_WITH_PLAYER_SHP;
+    game_state.getUniverseStateMutable().has_ship = RUN_GAME_WITH_PLAYER_SHIP;
+    setUpWorldEdges();
 
     // Default to starting in the level scene since other scenes are not
     // implemented yet.
@@ -48,18 +52,36 @@ void Game::StartGame()
     ui_state.setPlayMusic(true);
     // ui_state.setRequestedMusicMode(MusicMode::TITLE_THEME);
     ui_state.setRequestedMusicMode(MusicMode::MAIN_SHUFFLE);
+    // The simulation runs on its own thread from here on, starting from the universe set up above
+    m_physics_thread.start(game_state.getUniverseState());
     // Start the main game loop
     Game::Run();
 
     // End the game and clean up resources after exiting the loop
     Game::EndGame();
 }
+// The world's edges: the star field's extent, centered where the star field is (the screen's center at zoom 1).
+// Runs after the RenderSystem measured the display (it sizes the star field). The camera can't pan past them; the
+// test scene can make them reflective walls (REFLECTIVE_WORLD_WALLS) while it is active.
+void Game::setUpWorldEdges()
+{
+    const CameraState& camera_state = game_state.getCameraState();
+    const DynamoEngine::Vector2D center = {SCREEN_WIDTH / 2.0, SCREEN_HEIGHT / 2.0};
+    const DynamoEngine::Vector2D half_size = {camera_state.max_display_width / (2.0 * MIN_ZOOM),
+                                              camera_state.max_display_height / (2.0 * MIN_ZOOM)};
+    UniverseState& universe_state = game_state.getUniverseStateMutable();
+    universe_state.world_min_corner = center - half_size;
+    universe_state.world_max_corner = center + half_size;
+    universe_state.reflective_walls = false;
+}
+
 // Tears down the 'systems' and cleans up allocated resources.
 void Game::EndGame()
 {
+    m_physics_thread.stop(); // first: it finishes its tick and ends before anything else is torn down
     inputSystem.cleanUp();
     audioSystem.cleanUp();
-    physicsSystem.cleanUp();
+    predictionPhysics.cleanUp();
     renderSystem.cleanUp();
 }
 void Game::Run()
@@ -69,10 +91,8 @@ void Game::Run()
 
     // Timing variables
     Uint64 last_frame_start_tick = SDL_GetPerformanceCounter();
-    Uint64 last_physics_update_tick = last_frame_start_tick;
 
     // Accumulators
-    float physics_time_accumulator = 0.0f;
     float fps_time_accumulator = 0.0f;
     float current_fps = (float)TARGET_FPS;
     while (game_state.IsPlaying())
@@ -91,11 +111,12 @@ void Game::Run()
         Uint64 input_end = SDL_GetPerformanceCounter();
         m_profiler.record(m_profile.input, DynamoEngine::FrameProfiler::millisecondsBetween(input_start, input_end));
 
-        // 2. Spawns (instantiations)
-        Uint64 inst_start = SDL_GetPerformanceCounter();
-        Game::UpdateInstantiations();
-        Uint64 inst_end = SDL_GetPerformanceCounter();
-        m_profiler.record(m_profile.spawns, DynamoEngine::FrameProfiler::millisecondsBetween(inst_start, inst_end));
+        // 2. Requests to the physics thread: controls, speed, planning, and the queued changes (spawns, scene edits)
+        Uint64 to_physics_start = SDL_GetPerformanceCounter();
+        Game::sendRequestsToPhysics();
+        Uint64 to_physics_end = SDL_GetPerformanceCounter();
+        m_profiler.record(m_profile.to_physics,
+                          DynamoEngine::FrameProfiler::millisecondsBetween(to_physics_start, to_physics_end));
 
         // 3. Audio
         Uint64 audio_start = SDL_GetPerformanceCounter();
@@ -103,60 +124,39 @@ void Game::Run()
         Uint64 audio_end = SDL_GetPerformanceCounter();
         m_profiler.record(m_profile.audio, DynamoEngine::FrameProfiler::millisecondsBetween(audio_start, audio_end));
 
-        // Timekeeping for Physics Logic
-        Uint64 now_tick = SDL_GetPerformanceCounter();
-        float frame_delta = (float)(now_tick - last_physics_update_tick) / perf_freq;
-        last_physics_update_tick = now_tick;
-
-        // Physics Scaling Logic
+        // 4. The physics thread's newest universe (it runs the ticks on its own: the frame never waits for them)
+        Uint64 from_physics_start = SDL_GetPerformanceCounter();
+        Game::takeUniverseFromPhysics();
+        Uint64 from_physics_end = SDL_GetPerformanceCounter();
+        m_profiler.record(m_profile.from_physics,
+                          DynamoEngine::FrameProfiler::millisecondsBetween(from_physics_start, from_physics_end));
         const bool runs_simulation = scenes.currentScene().settings().runs_simulation;
-        if (runs_simulation)
-        {
-            // Planning mode stops time; the slider keeps its value, so leaving planning resumes at that speed
-            const float time_scale = ui_state.getIsPlanning() ? 0.0f : ui_state.getTimeScaleFactor();
-            physics_time_accumulator += (frame_delta * time_scale);
-            // Cap catchup to 8 steps maximum to prevent spiralling frozen frames
-            const float max_physics_backlog = MAX_PHYSICS_STEPS_PER_FRAME * PHYSICS_TIME_STEP;
-            if (physics_time_accumulator > max_physics_backlog)
-            {
-                physics_time_accumulator = max_physics_backlog;
-            }
-        }
-        else
-        {
-            physics_time_accumulator = 0.0f;
-        }
-
-        // 4. Physics: every tick this frame
-        Uint64 physics_start = SDL_GetPerformanceCounter();
-        while (physics_time_accumulator >= PHYSICS_TIME_STEP && runs_simulation)
-        {
-            Game::IntegratePhysicsFrame();
-            physics_time_accumulator -= PHYSICS_TIME_STEP;
-        }
-        Uint64 physics_end = SDL_GetPerformanceCounter();
-        m_profiler.record(m_profile.physics,
-                          DynamoEngine::FrameProfiler::millisecondsBetween(physics_start, physics_end));
 
         // 5. Planning mode's trajectory lines: once per frame in REAL time (they grow while the simulation is stopped)
         Uint64 trajectories_start = SDL_GetPerformanceCounter();
-        if (runs_simulation && ui_state.getIsPlanning())
-        {
-            // Time is stopped, but W/S still set up the burn (before the prediction, so it sees the new throttle)
-            physicsSystem.adjustThrottleWhilePlanning(game_state.getUniverseStateMutable(), m_player_input.ship,
-                                                      frame_seconds);
-        }
+        // (While planning, W/S still move the throttle: the physics thread does that, and the copy shows it)
         if (runs_simulation)
         {
-            physicsSystem.updateTrajectories(frame_seconds, game_state.getUniverseState(), m_player_input,
-                                             game_state.getTrajectoriesMutable(), ui_state);
+            predictionPhysics.updateTrajectories(frame_seconds, game_state.getUniverseState(), m_player_input,
+                                                 game_state.getTrajectoriesMutable(), ui_state);
         }
         Uint64 trajectories_end = SDL_GetPerformanceCounter();
         m_profiler.record(m_profile.trajectories,
                           DynamoEngine::FrameProfiler::millisecondsBetween(trajectories_start, trajectories_end));
 
-        // 6. Rendering
-        game_state.setAlpha(physics_time_accumulator / PHYSICS_TIME_STEP);
+        // 6. Rendering. Bodies are drawn between where they started and ended the copy's last tick (previousPosition
+        //    and position), `alpha` of the way: how far into the next tick real time has got since the copy was
+        //    published, at the speed the simulation is really running. Time stopped: the end of the tick.
+        float alpha = 1.0f;
+        const double effective_speed = ui_state.getEffectiveSimulationSpeed();
+        if (runs_simulation && !ui_state.getIsPlanning() && effective_speed > 0.0)
+        {
+            double seconds_since_publish = static_cast<double>(SDL_GetPerformanceCounter() - m_universe_publish_time) /
+                                           static_cast<double>(perf_freq);
+            double ticks_since_publish = seconds_since_publish * effective_speed / PHYSICS_TIME_STEP;
+            alpha = static_cast<float>(std::clamp(ticks_since_publish, 0.0, 1.0));
+        }
+        game_state.setAlpha(alpha);
 
         Uint64 render_start = SDL_GetPerformanceCounter();
         Game::RenderFrame();
@@ -181,32 +181,105 @@ void Game::Run()
         {
             Game::publishProfilerReport();
         }
+        // (the F5 report arrives from the physics thread with a universe: takeUniverseFromPhysics publishes it)
+    }
+}
+
+// One profiler report as overlay lines: the body counts, a header, then one row per section. The columns line up in
+// the monospaced UI font (SpaceMono). `title` names the report in its header.
+// A section whose code didn't run at all during the window (switched off, e.g. debris-debris gravity) is left out:
+// its 0 ms isn't a measurement. Every row shown is a real timing.
+static std::vector<std::string>
+profilerReportLines(const char* title, const std::vector<DynamoEngine::FrameProfiler::SectionReport>& report,
+                    const UniverseState& universe_state, const std::string& ticks_line)
+{
+    std::vector<std::string> lines;
+    char line[128];
+    // How busy the universe is right now (sampled when the report is made, so it refreshes with the timings)
+    std::snprintf(line, sizeof(line), "Particles: %zu   Planets: %zu", universe_state.particles.size(),
+                  universe_state.macro_bodies.size());
+    lines.push_back(line);
+    lines.push_back(ticks_line);
+    std::snprintf(line, sizeof(line), "%-19s %8s %8s %8s", title, "avg", "1% low", "worst");
+    lines.push_back(line);
+    for (const DynamoEngine::FrameProfiler::SectionReport& section : report)
+    {
+        if (section.frames_recorded == 0)
+        {
+            continue;
+        }
+        std::snprintf(line, sizeof(line), "%-19s %8.3f %8.3f %8.3f", section.name.c_str(), section.average_ms,
+                      section.one_percent_low_ms, section.worst_ms);
+        lines.push_back(line);
+    }
+    return lines;
+}
+
+// The overlay has MAX_PROFILER_LINES labels. If a report ever has more lines, the last label says how many rows didn't
+// fit instead of silently dropping them (the console print always has every line).
+static std::vector<std::string> fitToOverlay(const std::vector<std::string>& lines)
+{
+    if (lines.size() <= MAX_PROFILER_LINES)
+    {
+        return lines;
+    }
+    std::vector<std::string> fitted(lines.begin(), lines.begin() + (MAX_PROFILER_LINES - 1));
+    fitted.push_back("(+" + std::to_string(lines.size() - fitted.size()) + " rows: see console)");
+    return fitted;
+}
+
+// Also to the console while that overlay is on, so the numbers can be copied out
+// `window_unit`: what the window counts ("frames" for F4, "ticks" for F5)
+static void printProfilerLines(const std::vector<std::string>& lines, size_t window_size, const char* window_unit)
+{
+    std::printf("--- %zu %s ---\n", window_size, window_unit);
+    for (const std::string& text : lines)
+    {
+        std::printf("%s\n", text.c_str());
     }
 }
 
 void Game::publishProfilerReport()
 {
-    // One line per section, columns lined up for the monospaced UI font (SpaceMono)
-    std::vector<std::string> lines;
-    char line[128];
-    std::snprintf(line, sizeof(line), "%-13s %8s %8s %8s", "Profiler (ms)", "avg", "1% low", "worst");
-    lines.push_back(line);
-    for (const DynamoEngine::FrameProfiler::SectionReport& section : m_profiler.report())
+    // Physics ticks per frame over the same window: the physics thread runs 120 ticks per game second, so about 2 per
+    // 60 FPS frame at 1x speed and 6 at 3x. "behind" says in how many frames it couldn't keep up (it dropped game
+    // time beyond MAX_PHYSICS_BACKLOG_TICKS, so the simulation ran slower than the slider asks).
+    const double average_ticks = static_cast<double>(m_ticks_in_window) / m_profiler.windowFrames();
+    const int behind_percent =
+        static_cast<int>(100.0 * m_frames_behind_in_window / static_cast<double>(m_profiler.windowFrames()));
+    char ticks_line[128];
+    if (m_frames_behind_in_window > 0)
     {
-        std::snprintf(line, sizeof(line), "%-13s %8.3f %8.3f %8.3f", section.name.c_str(), section.average_ms,
-                      section.one_percent_low_ms, section.worst_ms);
-        lines.push_back(line);
+        std::snprintf(ticks_line, sizeof(ticks_line), "Ticks/frame: %.2f avg, %d max, behind %d%%", average_ticks,
+                      m_most_ticks_in_a_frame, behind_percent);
     }
-    ui_state.setProfilerLines(lines);
-
-    // Also to the console while the overlay is on, so numbers can be copied out
-    if (ui_state.getShowProfiler())
+    else
     {
-        std::printf("--- %zu frames ---\n", m_profiler.windowFrames());
-        for (const std::string& text : lines)
-        {
-            std::printf("%s\n", text.c_str());
-        }
+        std::snprintf(ticks_line, sizeof(ticks_line), "Ticks/frame: %.2f avg, %d max", average_ticks,
+                      m_most_ticks_in_a_frame);
+    }
+    m_ticks_line = ticks_line;
+    m_ticks_in_window = 0;
+    m_most_ticks_in_a_frame = 0;
+    m_frames_behind_in_window = 0;
+
+    std::vector<std::string> lines =
+        profilerReportLines("Frame (ms)", m_profiler.report(), game_state.getUniverseState(), m_ticks_line);
+    ui_state.setFrameProfilerLines(fitToOverlay(lines));
+    if (ui_state.getProfilerOverlay() == ProfilerOverlay::Frame)
+    {
+        printProfilerLines(lines, m_profiler.windowFrames(), "frames");
+    }
+}
+
+void Game::publishPhysicsProfilerReport()
+{
+    std::vector<std::string> lines =
+        profilerReportLines("Physics/tick (ms)", m_physics_report, game_state.getUniverseState(), m_ticks_line);
+    ui_state.setPhysicsProfilerLines(fitToOverlay(lines));
+    if (ui_state.getProfilerOverlay() == ProfilerOverlay::Physics)
+    {
+        printProfilerLines(lines, PROFILER_WINDOW_FRAMES, "ticks");
     }
 }
 
@@ -218,16 +291,52 @@ void Game::ProcessInput(float frame_seconds)
     inputSystem.processSystemInputFrame(game_state, ui_state, scenes, m_player_input, frame_seconds);
 }
 
-void Game::IntegratePhysicsFrame()
+void Game::sendRequestsToPhysics()
 {
-    // Dispatch to Physics System
-    physicsSystem.advanceUniverseState(game_state.getUniverseStateMutable(), m_player_input.ship);
+    // Edits the scenes queued (e.g. the test scene's collision box), in the order they were queued
+    std::vector<std::function<void(UniverseState&)>>& edits = game_state.pendingUniverseEdits();
+    for (std::function<void(UniverseState&)>& edit : edits)
+    {
+        m_physics_thread.queueUniverseEdit(std::move(edit));
+    }
+    edits.clear();
+
+    // The player's spawn / undo / clear this frame, with the spawn panel's settings as they are right now
+    const PlayerCommands& commands = m_player_input.commands;
+    if (commands.spawn || commands.undo_newest_spawn || commands.clear_all_bodies)
+    {
+        m_physics_thread.queueSpawnCommands(m_player_input, ui_state.spawnSettings());
+    }
+
+    PhysicsThread::FrameRequest request;
+    request.ship_controls = m_player_input.ship;
+    request.speed = ui_state.getTimeScaleFactor();
+    request.is_planning = ui_state.getIsPlanning();
+    request.runs_simulation = scenes.currentScene().settings().runs_simulation;
+    m_physics_thread.sendFrameRequest(request);
 }
 
-void Game::UpdateInstantiations()
+void Game::takeUniverseFromPhysics()
 {
-    physicsSystem.updateGravBodyInstantiations(game_state.getUniverseStateMutable(), m_player_input,
-                                               ui_state.spawnSettings());
+    PhysicsThread::Handoff handoff;
+    if (!m_physics_thread.takeNewestUniverse(game_state.getUniverseStateMutable(), handoff))
+    {
+        return; // nothing newer yet: keep drawing the copy we have
+    }
+    m_universe_publish_time = handoff.publish_time;
+    m_profiler.record(m_profile.physics_thread, handoff.busy_ms);
+    m_ticks_in_window += handoff.ticks;
+    m_most_ticks_in_a_frame = std::max(m_most_ticks_in_a_frame, handoff.ticks);
+    if (handoff.dropped_time)
+    {
+        m_frames_behind_in_window += 1;
+    }
+    ui_state.setEffectiveSimulationSpeed(handoff.effective_speed);
+    if (handoff.has_new_profiler_report)
+    {
+        m_physics_report = std::move(handoff.profiler_report);
+        Game::publishPhysicsProfilerReport();
+    }
 }
 void Game::RenderFrame()
 {

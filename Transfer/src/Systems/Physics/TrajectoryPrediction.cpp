@@ -29,7 +29,6 @@ void PhysicsSystem::updateTrajectories(float frame_seconds, const UniverseState&
                                        const PlayerInput& player_input, Trajectories& trajectories,
                                        const UIState& ui_state)
 {
-
     // Leaving planning mode makes the lines vanish: once time runs, they no longer describe the future
     if (!ui_state.getIsPlanning())
     {
@@ -149,7 +148,7 @@ void PhysicsSystem::advanceIntegratedTrajectories(float frame_seconds, Trajector
     const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
     while (m_trace_time_accumulator >= PHYSICS_TIME_STEP && m_trace_ticks_done < TRAJECTORY_HORIZON_TICKS)
     {
-        integrateUniversePhysics(m_prediction_universe_state); // the integrator only: no collisions, no controls
+        integrateUniversePhysics(m_prediction_universe_state, DebrisContacts::Skip); // no collisions, no controls
         m_trace_time_accumulator -= PHYSICS_TIME_STEP;
         m_trace_ticks_done += 1;
         if (m_trace_ticks_done % TRAJECTORY_TICKS_PER_POINT == 0)
@@ -213,6 +212,12 @@ void PhysicsSystem::updateSpawnPreviewTrajectory(const UniverseState& universe_s
         m_preview_universe_state.particles.clear();
         m_preview_universe_state.ship = universe_state.ship;
         m_preview_universe_state.has_ship = universe_state.has_ship;
+        m_preview_universe_state.world_min_corner = universe_state.world_min_corner; // so the preview bounces too
+        m_preview_universe_state.world_max_corner = universe_state.world_max_corner;
+        m_preview_universe_state.reflective_walls = universe_state.reflective_walls;
+        m_preview_universe_state.has_collision_box = universe_state.has_collision_box;
+        m_preview_universe_state.collision_box_min_corner = universe_state.collision_box_min_corner;
+        m_preview_universe_state.collision_box_max_corner = universe_state.collision_box_max_corner;
         m_preview_spawn_body = body;
         m_preview_ticks_done = 0;
         m_has_spawn_preview = true;
@@ -224,7 +229,7 @@ void PhysicsSystem::updateSpawnPreviewTrajectory(const UniverseState& universe_s
     const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
     while (m_preview_ticks_done < TRAJECTORY_HORIZON_TICKS)
     {
-        integrateUniversePhysics(m_preview_universe_state);
+        integrateUniversePhysics(m_preview_universe_state, DebrisContacts::Skip);
         m_preview_ticks_done += 1;
         if (m_preview_ticks_done % TRAJECTORY_TICKS_PER_POINT == 0)
         {

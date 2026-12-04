@@ -1,0 +1,31 @@
+# Physics scorecard baseline (scene + check, tab, value). Written by scorecard_harness --save-baseline.
+A particles	14400
+A settle time (B2)	never (60 s)
+A movement at the end	0.4159 diameters/tick
+A overlap, mean (B1)	34.2%
+A overlap, worst (B1)	99.7% (99% of pairs: 90.9%)
+A touching per particle (B1)	14.22
+A debris ms/tick	3.87 ms (worst tick 4.24)
+A whole tick ms	4.10 ms (worst tick 4.46)
+B particles	50400
+B settle time (B2)	never (60 s)
+B movement at the end	0.4595 diameters/tick
+B overlap, mean (B1)	34.5%
+B overlap, worst (B1)	100.0% (99% of pairs: 90.7%)
+B touching per particle (B1)	33.34
+B debris ms/tick (C1)	24.67 ms (worst tick 26.20)
+B whole tick ms (C1)	25.53 ms (worst tick 26.95)
+C particles	4800
+C settle time (B2)	never (60 s)
+C movement at the end	1.6486 diameters/tick
+C overlap, mean (B1)	34.1%
+C overlap, worst (B1)	99.7% (99% of pairs: 91.6%)
+C touching per particle (B1)	5.56
+C debris ms/tick	0.76 ms (worst tick 0.81)
+C whole tick ms	0.84 ms (worst tick 0.89)
+D particles	1600
+D momentum drift (A3)	1.38e-15
+D kinetic energy, peak (A3)	1.000000000000 x start
+E particles	4800
+E movement at the end	1.0306 diameters/tick
+E spin, last 30 s (A2)	-5.70e-02 deg/s

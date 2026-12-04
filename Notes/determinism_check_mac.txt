@@ -1,0 +1,26 @@
+Transfer determinism check: these lines must be identical on every machine and build
+scene 1 tick  300:   1 planets  4000 particles  5CDEFC0260C15C91
+scene 1 tick  600:   1 planets  4000 particles  54335C5CF0AF72B2
+scene 1 tick  900:   1 planets  4000 particles  C4A356CB64814C17
+scene 1 tick 1200:   1 planets  4000 particles  F8657B179667AFF3
+scene 2 tick  300:   3 planets   999 particles  38D2DB6E14607102
+scene 2 tick  600:   3 planets   649 particles  75D2A04A97651827
+scene 2 tick  900:   3 planets   387 particles  E3A6F6DF438E5CCF
+scene 2 tick 1200:   3 planets   236 particles  BCC96B24AE848A77
+scene 3 tick  300:   3 planets  2327 particles  5F1A6AC622094D77
+scene 3 tick  600:   3 planets  1450 particles  05B14731F3DC7E14
+scene 3 tick  900:   3 planets   808 particles  645E07255C54B2F1
+scene 3 tick 1200:   3 planets   473 particles  5427AE1B3049C600
+scene 4 tick  300:   1 planets    50 particles  A17D387B40C97B8D
+scene 4 tick  600:   1 planets    50 particles  2A996184E8D025AA
+scene 4 tick  900:   1 planets    46 particles  BA3A0A03DAADE463
+scene 4 tick 1200:   1 planets    44 particles  B0091DBF74A1A921
+scene 5 tick  300:   1 planets  4000 particles  8F4E1321C60A289A
+scene 5 tick  600:   1 planets  4000 particles  E52090F8B4D68C32
+scene 5 tick  900:   1 planets  4000 particles  B713A60812FBD368
+scene 5 tick 1200:   1 planets  4000 particles  E575F58DAC9A2A50
+scene 6 tick  300:   1 planets   646 particles  8A75BAD9DFB630F7
+scene 6 tick  600:   1 planets     0 particles  F14686B392554A8D
+scene 6 tick  900:   1 planets     0 particles  DF32FCB3E8A33F2F
+scene 6 tick 1200:   1 planets     0 particles  FF8156DB41141149
+OVERALL 24F3465708C4CCEC

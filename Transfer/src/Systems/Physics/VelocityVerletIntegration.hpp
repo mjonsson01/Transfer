@@ -3,24 +3,40 @@
 #pragma once
 
 // Custom Imports
+#include "DynamoEngine/Threading/WorkerPool.hpp"
 #include "Systems/Physics/UniverseState.hpp"
 
-// Velocity Verlet ("kick, drift, kick"). One physics tick is:
-//   1. integrateVelocityVerletFirstHalfStep   half kick with last tick's forces, then move
-//   2. the forces are recomputed at the new positions (PhysicsSystem::recomputeAllForces)
-//   3. integrateVelocityVerletSecondHalfStep  the other half kick with the new forces
-// The order matters: step 1 zeroes every netForce, so step 2 must refill it before step 3 reads it.
-// PhysicsSystem::integrateUniversePhysics runs these three; the real tick and the trajectory prediction both use it.
+// Which bodies a step moves. The real tick moves the planets and the ship in one step, then the debris in
+// DEBRIS_SUBSTEPS shorter steps (PhysicsSystem::integrateUniversePhysics).
+enum class BodyGroup
+{
+    All,
+    PlanetsAndShip,
+    Debris,
+};
+inline bool includesPlanetsAndShip(BodyGroup group) { return group != BodyGroup::Debris; }
+inline bool includesDebris(BodyGroup group) { return group != BodyGroup::PlanetsAndShip; }
 
-// One body, first half: half the velocity change from last tick's net force, then a full position step.
-// Saves previousPosition (for render interpolation) and prevForce, then zeroes netForce for this tick's forces.
-// Massless and static bodies skip the kick but still move with their velocity.
-void applyVelocityVerletFirstHalfStep(GravitationalBody& grav_body);
-// One body, second half: the other half of the velocity change, from the net force at the new position.
-// Massless and static bodies are left alone.
-void applyVelocityVerletSecondHalfStep(GravitationalBody& grav_body);
+// Velocity Verlet ("kick, drift, kick"), one step of `time_step` seconds:
+//   1. integrateVelocityVerletFirstHalfKick   half kick with the current forces
+//   2. integrateVelocityVerletDrift           move (debris contacts are resolved between 1 and 2)
+//   3. the forces are recomputed at the new positions (PhysicsSystem::recomputeForces)
+//   4. integrateVelocityVerletSecondHalfStep  the other half kick with the new forces
+// Step 2 zeroes every netForce, so step 3 must refill it before step 4 reads it.
+// The ship always steps a whole tick (its own functions use PHYSICS_TIME_STEP).
 
-// The first half step for every particle, macro body and the ship
-void integrateVelocityVerletFirstHalfStep(UniverseState& universe_state);
-// The second half step for every particle, macro body and the ship (after the forces were recomputed)
-void integrateVelocityVerletSecondHalfStep(UniverseState& universe_state);
+// One body: half the velocity change from its net force (saves it as prevForce). Massless and static bodies skip it.
+void applyVelocityVerletFirstHalfKick(GravitationalBody& grav_body, double time_step);
+// One body: a position step with its velocity. Saves previousPosition (where the step started), zeroes netForce.
+void applyVelocityVerletDrift(GravitationalBody& grav_body, double time_step);
+// One body: the other half of the velocity change, from the net force at the new position. Massless and static bodies
+// are left alone.
+void applyVelocityVerletSecondHalfStep(GravitationalBody& grav_body, double time_step);
+
+// The same three, for every body in `group`. `workers` splits the debris between threads.
+void integrateVelocityVerletFirstHalfKick(UniverseState& universe_state, BodyGroup group, double time_step,
+                                          DynamoEngine::WorkerPool& workers);
+void integrateVelocityVerletDrift(UniverseState& universe_state, BodyGroup group, double time_step,
+                                  DynamoEngine::WorkerPool& workers);
+void integrateVelocityVerletSecondHalfStep(UniverseState& universe_state, BodyGroup group, double time_step,
+                                           DynamoEngine::WorkerPool& workers);
