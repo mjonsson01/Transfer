@@ -84,7 +84,7 @@ Change them freely after playing; the scorecard thresholds follow.
 **Materials** (two to start; the rest show the table can grow)
 | Material | Restitution | Friction | Cohesion | Notes |
 |---|---|---|---|---|
-| Rubble (default debris) | 0.3 | 0.6 | 0 | today's debris is effectively restitution 1.0 (ELASTIC_LOSS_FACTOR 0.994): a big feel change, tune first |
+| Rubble (default debris) | 0.3 | 0.6 | 0 | today's debris is effectively restitution 1.0 (ELASTIC_RESTITUTION 0.994): a big feel change, tune first |
 | Bouncy (the Bounce flag) | 0.9 | 0.2 | 0 | |
 | Sand (later) | 0.05 | 0.8 | 0 | |
 | Ice (later) | 0.5 | 0.05 | 0 | |
@@ -136,7 +136,7 @@ Every row shows the BASELINE next to the new value: Notes/scorecard_baseline.txt
 
 ### Restitution 0.99 (2026-11-28, Marco: "softer than 0.994"): baseline and steps
 
-ELASTIC_LOSS_FACTOR = 0.99. Note the old bounce formula scales the whole speed change by it, so its true restitution
+ELASTIC_RESTITUTION = 0.99. Note the old bounce formula scales the whole speed change by it, so its true restitution
 is 2 x 0.99 - 1 = 0.98.
 
 | | Score | A touching / debris ms | B touching / debris ms | C touching | E spin |
@@ -154,7 +154,7 @@ They only work together (substeps, soft contacts, relax, warm start, impact-only
 
 ### Baseline with restitution 1.0 (2026-11-27): 6 pass, 11 FAIL
 
-Marco set ELASTIC_LOSS_FACTOR to 1.0 (perfectly elastic) for a clean comparison; materials come later.
+Marco set ELASTIC_RESTITUTION to 1.0 (perfectly elastic) for a clean comparison; materials come later.
 
 | Scene | Settle | Overlap mean / worst | Touching per particle | Movement at the end | Debris / tick |
 |---|---|---|---|---|---|
@@ -199,8 +199,10 @@ Rejected (2026-11-27): gather/Jacobi as the main solver (collapses deep piles, s
 ## To build / try
 
 - Blob rendering for dense debris ("metaballs"): draw dense groups of particles as one smooth shape instead of
-  separate discs. Hides jitter completely and gives debris a fluid / molten look (fits magma). Shader work. (Marco,
-  2026-11-30: "would love to try, but work for later".)
+  separate discs. Hides jitter and gives debris a fluid / molten look (fits magma). BUILT AND LIKED, parked as a
+  draft: Notes/drafts/debris_blob_rendering_2026-11-30.patch (apply with `git apply`; Marco's values: edge softness
+  0.05, rim darkening 0.05). Belongs on a rendering branch, not the density branch. Next for it: choose blobs or
+  discs per material or temperature once those exist.
 - Staggered threads for the debris solver (Marco's idea, 2026-11-30): a second thread runs another pass a fixed number
   of grid columns behind the first ("pipelined" Gauss-Seidel); deterministic if the gap is fixed.
 

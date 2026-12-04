@@ -370,7 +370,7 @@ Lambdas capture Game members by reference, which is safe because they outlive th
   (1094,366) (2021,1464) (1242,1744) (811,1744) of 2048 px (96.4% of hull area). (3) debug lines + F3 toggle wiring the unused
   UIState::renderDebug (default VIEW_DEBUG): ship polygon green, planet circles yellow, no particles; own LINELIST pipeline with
   prev+current positions (interpolated like the sprite). (4) ship mass, one-way gravity, Verlet, thrust = accel x dt.
-  (5) collisions vs macros + particles: push out + bounce (ELASTIC_LOSS_FACTOR).
+  (5) collisions vs macros + particles: push out + bounce (ELASTIC_RESTITUTION).
 - **Delete keys (2026-10-09, `Bugfixes`, typed by Marco):** Delete/Backspace (a Mac's 'delete' key IS SDL_SCANCODE_BACKSPACE)
   = undo the newest spawn, repeatable; Shift + Delete = clear everything (the old behaviour). PhysicsSystem::removeNewestSpawn:
   highest macroIdentifier still carried by any body, std::erase_if on macros + particles (immediately, so it works with time
@@ -400,7 +400,7 @@ Lambdas capture Game members by reference, which is safe because they outlive th
   now `||` (one bounce body is enough; checked before shatter, so bounce bodies never shatter). New SpawnSettings
   is_shatterable / is_accretable (default true = old hard-coded) / is_bounce (false); clusters copy accretable + bounce to
   every particle (not static, not shatterable). Static vs static (and not merging): bounce AS EQUAL MASSES (half the push,
-  swap normal velocities x ELASTIC_LOSS_FACTOR), both stay static (Marco's choice; they used to pass through).
+  swap normal velocities x ELASTIC_RESTITUTION), both stay static (Marco's choice; they used to pass through).
   Spawn panel = UIRow of two titled sections (UIColumn: UILabel title 27 tall + UIRow of 200x36 checkboxes):
   'Global Instantiation Properties' (Accretable, Bounce) and 'Macro Body Instantiation Properties' (Static, Shatterable);
   helpers addSpawnCheckbox(row, label, bool&) and makeSpawnSection(title, row). Checkbox labels get 164 of 200 points
@@ -433,7 +433,7 @@ Lambdas capture Game members by reference, which is safe because they outlive th
   Lesson: a fixed epsilon only makes sense at a known scale (masses span 1..1e10). Marco's decision: very heavy planets that
   touch may shatter right after separating (two 1e9 r=60 planets gain ~414 px/s closing speed in one tick from gravity, >
   MIN_SHATTER_SPEED) -- fine (option B). Ideas kept for later: shatter threshold relative to mutual escape speed; resting
-  contact bounces forever (ELASTIC_LOSS_FACTOR 0.994). Harnesses: placement_separation_, heavy_overlap_.
+  contact bounces forever (ELASTIC_RESTITUTION 0.994). Harnesses: placement_separation_, heavy_overlap_.
 - **Cluster spawn preview (2026-10-10, applied by Marco, works in-game):** new free functions in
   Utilities/Physics/FragmentLayout.hpp/.cpp: survivableFragmentCount (was a PhysicsSystem member) + layOutAndPopulateFragments (the Vogel
   spiral, no velocities, body untouched). substituteWithParticles = layOutAndPopulateFragments + random velocities + mark deleted;
@@ -680,6 +680,39 @@ step = walkthrough, starting with the tracer class header.**
 - **COMMITTED + PUSHED (2026-11-27, Marco: 'push those commits'):** ec2ab84 (determinism, check scripts, profiler
   rows; verified alone in a worktree: builds, 169/169, determinism MATCH even as a Debug build) and 1057c4f (physics
   thread, sim speed readout, slider step, notes) on PhysicsDensityUpgrades.
+- **PERFORMANCE CHECKED, NO REGRESSION (2026-11-30).** Marco suspected a slowdown since the determinism commits; it was
+  a testing mistake on his side. Measured (settled wall pile, plain tick timer, each commit with its own flags):
+  9,600 particles 2.36-2.52 ms/tick and 12,000 3.31-3.50 ms/tick on f174b8c, ec2ab84 (FMA off and on) and 7ff3db6:
+  all within noise, so neither -ffp-contract=off nor the substep loop costs anything. The physics thread holds a true
+  3x up to ~10.5k particles in that scene (one core: 360 ticks/s x ms per tick); thread QoS made no difference.
+- **NEXT SESSION (Marco, 2026-11-30): at least a second physics thread, aiming for 100k particles at 1x speed.** This
+  branch (PhysicsDensityUpgrades) is ONLY for density work. Candidates already on the list: staggered/pipelined
+  threads (PHYSICS_REQUIREMENTS.md "To build / try") and cell coloring. Determinism across Mac/Windows still rules:
+  the result must not depend on thread timing. Marco also renamed ELASTIC_LOSS_FACTOR to ELASTIC_RESTITUTION and set
+  it to 0.98 (uncommitted, his change).
+- **[BLOB RENDERING PARKED AS A DRAFT the same night: Marco: "genuinely not bad... really nice result". What made edges
+  blurry was the rim darkening, not the softness; his values: DEBRIS_BLOB_EDGE_SOFTNESS 0.05, DEBRIS_BLOB_RIM_DARKENING
+  0.05 (reach 1.8). Reverted from the branch (density work only) and saved, with his values, as
+  Notes/drafts/debris_blob_rendering_2026-11-30.patch (all 12 files incl. the 5 new shaders; `git apply` checked
+  clean on the reverted tree). After applying, run MakeTransfer.sh so the new shaders compile.]**
+- **DEBRIS BLOB RENDERING, TEST ATTEMPT (2026-11-30, uncommitted, for Marco to judge by eye).** Drawing only; physics,
+  GravitationalBody and determinism untouched. RENDER_DEBRIS_AS_BLOBS (GameSystemConstants.hpp, true = blobs, false =
+  discs exactly as before). How it works: pass 1 (renderDebrisBlobField, its own render pass before the main one)
+  draws each visible particle as a soft spot DEBRIS_BLOB_REACH radii wide into an RGBA16F texture the size of the
+  swapchain, additive: rgb = sum(color * w), a = sum(w), w = (1 - d²)². Pass 2 (renderDebrisBlobs, in the main pass
+  after the trajectory lines, before the planets) is one screen-wide triangle: color = rgb / a, edge where a reaches
+  debrisBlobEdgeLevel() (the weight a lone spot has at its particle's radius, so lone particles keep their true size),
+  fade = DEBRIS_BLOB_EDGE_SOFTNESS, rim shading = DEBRIS_BLOB_RIM_DARKENING. renderBodies then skips the particles
+  (first_instance = m_visible_particle_count; the particles come first in the body buffer). Falls back to discs if
+  the GPU lacks RGBA16F targets or a shader fails to load. Gaps that fill in (equal radii): ~0.4 r at reach 1.6,
+  ~0.6 r at 1.8 (default), ~0.75 r at 2. render_alpha is now set in renderFullFrame before any pass (the blob pass
+  runs before renderGameFrame). Body palette moved to HLSL/BodyColors.hlsli (shared by UnifiedGravBody.frag and
+  DebrisBlobSplat.vert; the unused `brightness` variable was dropped, colors unchanged); both MakeTransfer scripts
+  pass -I to shadercross and list DebrisBlobSplat + DebrisBlobComposite. Known gaps: ghost particles (spawn option,
+  0.7 alpha as discs) are drawn opaque and merge with other debris; the spawn preview still shows discs; no
+  per-material or temperature choice yet (no material field, temperature not simulated). Verified: builds with the
+  flag on and off, no startup errors either way, MSL + SPIR-V compile; the look was only checked with a CPU copy
+  of the shader math (no screen capture permission), not in the running game.
 - **[SMOOTHING REVERTED the same night: no visible improvement even at catch-up 0.0625, and the 40 extra bytes per body cut Marco's 3x pile from ~25k to ~17k particles. Why it didn't smooth: pile jitter moves ~0.4 diameters per tick, and the rule passed movement straight through (catch-up = max(setting, diameters moved)), so the setting barely mattered. Code is back at 2db8106 + DEBRIS_SUBSTEPS = 1.]**
 - **DEBRIS DRAW SMOOTHING + SUBSTEPS BACK TO 1 (2026-11-30).** Substeps made no visible difference -> DEBRIS_SUBSTEPS = 1
   (loop structure kept). Jitter smoothing, drawing only (determinism check unchanged): GravitationalBody drawPosition /
@@ -733,7 +766,7 @@ step = walkthrough, starting with the tracer class header.**
   pair' it's energy-safe but piles crush 3x harder. Old bounce formula = true restitution 2*factor-1 (0.98 at 0.99).
   Determinism reference regenerated for step 2. 173/173. (Uncommitted.)
 - **RESTITUTION 1.0 BASELINE (2026-11-27, Marco: 'physics checks use 1.0 for a clean baseline, materials later').**
-  ELASTIC_LOSS_FACTOR 0.994 -> 1.0 (all bounce branches = perfectly elastic). Determinism reference regenerated
+  ELASTIC_RESTITUTION 0.994 -> 1.0 (all bounce branches = perfectly elastic). Determinism reference regenerated
   (CheckDeterminism update). Scorecard energy check now allows rounding (1 + 1e-9). New baseline 6 pass / 11 FAIL
   (table in PHYSICS_REQUIREMENTS): piles DON'T FORM, the debris stays a gas (A 0.43 touching, 2.6 diameters/tick; B
   4.4 ms/tick), spin passes. Energy conservation: settling needs slow contacts not to bounce (Soft Step restitution
@@ -1135,7 +1168,7 @@ step = walkthrough, starting with the tracer class header.**
   - Fuel + Tsiolkovsky (thrust force / current mass, fuel burn per tick; seam = Starship::applyThrust); RCS translation fits,
     RCS rotation would mean real angular physics (reverses 'player-only rotation').
   - Shatter threshold relative to mutual escape speed (heavy planets that touch shatter from gravity alone; Marco accepted
-    that for now), resting contact that never settles (ELASTIC_LOSS_FACTOR 0.994).
+    that for now), resting contact that never settles (ELASTIC_RESTITUTION 0.994).
   - More spawn-panel checkboxes: Ghost + Planet Ghost DONE 2026-11-24 ('Global' is now 2 rows). Next one: one SpawnSettings
     field + one addSpawnCheckbox line; the Macro section still has room for a second row.
   - Despawn far-away debris to return particle budget (idea, Marco's call).

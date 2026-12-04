@@ -741,7 +741,8 @@ static DynamoEngine::Vector2D directionFromTo(const DynamoEngine::Vector2D& from
     double distance = offset.magnitude();
     if (firstWithinEpsilonOfSecond(distance, 0.0))
     {
-        uint64_t hash = DynamoEngine::combineHash(DynamoEngine::doubleBits(from.x_val), DynamoEngine::doubleBits(from.y_val));
+        uint64_t hash =
+            DynamoEngine::combineHash(DynamoEngine::doubleBits(from.x_val), DynamoEngine::doubleBits(from.y_val));
         hash = DynamoEngine::combineHash(hash, DynamoEngine::doubleBits(to.x_val));
         hash = DynamoEngine::combineHash(hash, DynamoEngine::doubleBits(to.y_val));
         double angle = DynamoEngine::hashToRange(hash, 0.0, DynamoEngine::TWO_PI);
@@ -781,7 +782,7 @@ void PhysicsSystem::handleElasticCollisions(GravitationalBody& smallerBody, Grav
         if (closing_speed > 0.0)
         {
             // Equal masses: the closing speed is turned around (times the loss factor), half the change on each
-            DynamoEngine::Vector2D velocity_change = n * ((1.0 + ELASTIC_LOSS_FACTOR) * closing_speed / 2.0);
+            DynamoEngine::Vector2D velocity_change = n * ((1.0 + ELASTIC_RESTITUTION) * closing_speed / 2.0);
             smallerBody.velocity -= velocity_change;
             largerBody.velocity += velocity_change;
         }
@@ -809,7 +810,7 @@ void PhysicsSystem::handleElasticCollisions(GravitationalBody& smallerBody, Grav
         double v_n = (dyn.velocity - stat.velocity).dot(n);
         if (v_n < 0.0)
         {
-            dyn.velocity -= n * (1.0 + ELASTIC_LOSS_FACTOR) * v_n;
+            dyn.velocity -= n * (1.0 + ELASTIC_RESTITUTION) * v_n;
         }
 
         // Push the other body all the way out: the static one can't move, and a drifting static body would otherwise
@@ -848,8 +849,8 @@ void PhysicsSystem::handleElasticCollisions(GravitationalBody& smallerBody, Grav
         double v_larger_n_new =
             (v_larger_n * (m_larger - m_smaller) + 2 * m_smaller * v_smaller_n) / (m_smaller + m_larger);
 
-        smallerBody.velocity += normal_vector * (v_smaller_n_new - v_smaller_n) * ELASTIC_LOSS_FACTOR;
-        largerBody.velocity += normal_vector * (v_larger_n_new - v_larger_n) * ELASTIC_LOSS_FACTOR;
+        smallerBody.velocity += normal_vector * (v_smaller_n_new - v_smaller_n) * ELASTIC_RESTITUTION;
+        largerBody.velocity += normal_vector * (v_larger_n_new - v_larger_n) * ELASTIC_RESTITUTION;
     }
 
     double penetration = (smallerBody.radius + largerBody.radius) - distance;
@@ -1015,7 +1016,8 @@ void PhysicsSystem::substituteWithParticlesFromImpact(GravitationalBody& origina
         double distance = (p.position - impactPoint).magnitude();
         double t = std::clamp(distance / (2.0 * R), 0.0, 1.0);
         uint64_t fragment_number = i - start_index;
-        double random_growth = DynamoEngine::hashToRange(DynamoEngine::combineHash(size_key, fragment_number), 0.5, 0.9);
+        double random_growth =
+            DynamoEngine::hashToRange(DynamoEngine::combineHash(size_key, fragment_number), 0.5, 0.9);
         double size_multiplier = 1.0 + t * (IMPACT_SKEW_GROWTH_FACTOR - 1.0) * random_growth;
         p.radius *= size_multiplier;
         total_weighted_volume += p.radius * p.radius * p.radius;
