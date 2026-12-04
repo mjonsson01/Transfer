@@ -11,6 +11,7 @@
 #include "DynamoEngine/UI/Widgets/UILabel.hpp"
 #include "DynamoEngine/UI/Widgets/UIRow.hpp"
 #include "DynamoEngine/UI/Widgets/UISlider.hpp"
+#include "Scenes/SpawnPresetBar.hpp"
 #include "Scenes/VisorKey.hpp"
 #include "Systems/Physics/PhysicsConstants.hpp"
 
@@ -71,6 +72,12 @@ constexpr float SLIDER_SPACING = 80.0f;
 constexpr int SLIDER_COUNT = 4; // speed, radius, mass, temperature
 static_assert(SLIDER_COUNT * SLIDER_SIZE.x_val + (SLIDER_COUNT - 1) * SLIDER_SPACING <= MIN_UI_SPACE_WIDTH,
               "The slider row is wider than the screen");
+// The spawn preset boxes (keys 1-4) in the bottom-left corner, level with the spawn panel's checkboxes
+constexpr float SPAWN_PRESET_BAR_MARGIN = SPAWN_PANEL_BOTTOM_MARGIN; // from the left and bottom edges
+constexpr float SPAWN_PRESET_BAR_MIN_GAP = 8.0f;                     // at least this much space before the spawn panel
+static_assert(SPAWN_PRESET_BAR_MARGIN + SpawnPresetBar::SIZE.x_val + SPAWN_PRESET_BAR_MIN_GAP <=
+                  (MIN_UI_SPACE_WIDTH - SPAWN_PANEL_WIDTH) / 2.0f,
+              "The spawn preset boxes would run into the spawn panel");
 // Derived from the spawn panel, so the sliders always sit above it and the two can never overlap
 constexpr float SLIDER_ROW_BOTTOM_MARGIN = SPAWN_PANEL_BOTTOM_MARGIN + SPAWN_PANEL_HEIGHT + SLIDERS_TO_SPAWN_PANEL_GAP;
 
@@ -425,16 +432,19 @@ void addSandboxUI(DynamoEngine::UIRoot& ui, UIState& ui_state, GameState& game_s
         std::make_unique<UISlider>("Radius", SliderMapping::linear(0.0, MAX_RADIUS - 100.0), 0.0);
     radius_slider->setPlacement({.size = SLIDER_SIZE});
     radius_slider->setOnValueChanged([&ui_state](double value) { ui_state.spawnSettings().radius = value; });
+    radius_slider->setValueSource([&ui_state]() { return ui_state.spawnSettings().radius; }); // follows presets
 
     std::unique_ptr<UISlider> mass_slider = std::make_unique<UISlider>("Mass", massMapping(), 0.0);
     mass_slider->setPlacement({.size = SLIDER_SIZE});
     mass_slider->setOnValueChanged([&ui_state](double value) { ui_state.spawnSettings().mass = value; });
+    mass_slider->setValueSource([&ui_state]() { return ui_state.spawnSettings().mass; });
 
     std::unique_ptr<UISlider> temperature_slider =
         std::make_unique<UISlider>("Temperature (K)", temperatureMapping(), ui_state.spawnSettings().temperature);
     temperature_slider->setPlacement({.size = SLIDER_SIZE});
     temperature_slider->setStep(10.0, 0); // 0, 10, 20, ... 10,000 K
     temperature_slider->setOnValueChanged([&ui_state](double value) { ui_state.spawnSettings().temperature = value; });
+    temperature_slider->setValueSource([&ui_state]() { return ui_state.spawnSettings().temperature; });
 
     // Spawn panel, under the sliders: settings for the NEXT planet or cluster.
     // ui_state's SpawnSettings is the source of truth: each checkbox reads it every frame and writes it when clicked.
@@ -457,6 +467,12 @@ void addSandboxUI(DynamoEngine::UIRoot& ui, UIState& ui_state, GameState& game_s
     spawn_panel->addChild(makeSpawnSection("Macro Body Instantiation Properties", std::move(macro_checkboxes)));
 
     ui.addChild(std::move(spawn_panel));
+
+    // Bottom-left, beside the spawn panel: the spawn presets on the number keys
+    std::unique_ptr<SpawnPresetBar> preset_bar = std::make_unique<SpawnPresetBar>(ui_state);
+    preset_bar->setPlacement(
+        {.align = UIAlign::BottomLeft, .size = SpawnPresetBar::SIZE, .margin = SPAWN_PRESET_BAR_MARGIN});
+    ui.addChild(std::move(preset_bar));
 
     std::unique_ptr<UIRow> slider_row = std::make_unique<UIRow>(SLIDER_SPACING);
     slider_row->setPlacement({.align = UIAlign::BottomCenter, .margin = SLIDER_ROW_BOTTOM_MARGIN});

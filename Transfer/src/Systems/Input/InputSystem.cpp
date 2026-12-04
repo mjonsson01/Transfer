@@ -12,9 +12,16 @@
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_scancode.h>
 
+// Standard Library Includes
+#include <algorithm>
+
 // Blank namespace helper functions
 namespace
 {
+// The top-row number keys, one per spawn preset
+constexpr SDL_Scancode SPAWN_PRESET_KEYS[SPAWN_PRESET_COUNT] = {SDL_SCANCODE_1, SDL_SCANCODE_2, SDL_SCANCODE_3,
+                                                                SDL_SCANCODE_4};
+
 void requestShutdown(GameState& game_state)
 {
     game_state.setPlaying(false);
@@ -87,10 +94,12 @@ void InputSystem::processSystemInputFrame(GameState& game_state, UIState& ui_sta
     if (runs_simulation)
     {
         updateCamera(game_state, frame_seconds);
+        updateSpawnPresets(ui_state, frame_seconds);
         translateGameInputs(game_state, ui_state, scenes, player_input, ui_result.pointer_captured);
     }
     else
     {
+        cancelSpawnPresetHold(ui_state);
         translateMenuInputs(ui_state, scenes);
     }
 
@@ -290,6 +299,55 @@ void InputSystem::updateVisor(CameraState& camera_state, UIState& ui_state)
         camera_state.visor_view = nextVisorView(camera_state.visor_view);
         ui_state.queueSoundEffect("VisorSwitch");
     }
+}
+
+void InputSystem::updateSpawnPresets(UIState& ui_state, float frame_seconds)
+{
+    // A new press starts a hold. One preset at a time: pressing another number key switches the hold to it.
+    for (int index = 0; index < SPAWN_PRESET_COUNT; ++index)
+    {
+        if (m_input.wasKeyPressed(SPAWN_PRESET_KEYS[index]))
+        {
+            m_held_preset = index;
+            m_preset_hold_seconds = 0.0f;
+            m_preset_hold_saved = false;
+        }
+    }
+    if (m_held_preset < 0)
+    {
+        return;
+    }
+
+    if (m_input.isKeyDown(SPAWN_PRESET_KEYS[m_held_preset]))
+    {
+        // Still held: save once it has been held long enough (holding on afterwards does nothing more)
+        m_preset_hold_seconds += frame_seconds;
+        if (!m_preset_hold_saved && m_preset_hold_seconds >= SPAWN_PRESET_HOLD_SECONDS)
+        {
+            ui_state.saveSpawnPreset(m_held_preset);
+            ui_state.queueSoundEffect("ButtonClickMenu");
+            m_preset_hold_saved = true;
+        }
+        float progress = std::min(m_preset_hold_seconds / SPAWN_PRESET_HOLD_SECONDS, 1.0f);
+        ui_state.setSpawnPresetHold(m_held_preset, progress);
+    }
+    else
+    {
+        // Released before it saved: a tap, which loads the preset (an empty one does nothing)
+        if (!m_preset_hold_saved && ui_state.loadSpawnPreset(m_held_preset))
+        {
+            ui_state.queueSoundEffect("ButtonClickStandard");
+        }
+        cancelSpawnPresetHold(ui_state);
+    }
+}
+
+void InputSystem::cancelSpawnPresetHold(UIState& ui_state)
+{
+    m_held_preset = -1;
+    m_preset_hold_seconds = 0.0f;
+    m_preset_hold_saved = false;
+    ui_state.setSpawnPresetHold(-1, 0.0f);
 }
 // --------- CLEANUP HELPER METHOD --------- //
 

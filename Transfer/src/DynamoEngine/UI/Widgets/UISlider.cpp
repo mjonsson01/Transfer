@@ -45,6 +45,15 @@ void UISlider::setValue(double value)
     m_last_tick = static_cast<int>(std::round(m_position * TICK_COUNT));
 }
 
+void UISlider::update(float delta_seconds)
+{
+    // Only when it differs: setValue also resets the tick mark the knob was last at
+    if (m_value_source && m_value_source() != m_value)
+    {
+        setValue(m_value_source());
+    }
+}
+
 void UISlider::setStep(double step, int decimal_places)
 {
     m_step = step;
