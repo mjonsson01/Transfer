@@ -738,7 +738,7 @@ step = walkthrough, starting with the tracer class header.**
     HARD_BOUNCE_MIN_SPEED 400 px/s, HARD_BOUNCE_HEAT_SHARE from there. Known feedback: softer when hot means more energy
     lost per hit, so a violent swarm can run a particle up to ~5000 K (vapor caps it). Marco tuned IMPACT 0.35 and MERGE 0.2 himself.
   - Conduction on every touching pair with at least one thermo body (a non-thermo body keeps its temperature, like a
-    stove); Newton cooling to 3 K (tau = 24 s per px of radius). Marco slowed every reaction 3x (2026-12-04): SPECIFIC_HEAT 3000 (3x rock), COOLING_SECONDS_PER_RADIUS 24, CONDUCTION_SHARE_PER_TICK 0.0067, F5 row "Heat: cooling".
+    stove); Newton cooling to 3 K (tau = 12 s per px of radius; halved from 24 on 2026-12-04 so debris visibly cools in real time). Marco slowed every reaction 3x (2026-12-04): SPECIFIC_HEAT 3000 (3x rock), COOLING_SECONDS_PER_RADIUS 24, CONDUCTION_SHARE_PER_TICK 0.0067, F5 row "Heat: cooling".
   - Restitution by temperature, thermo or not (a non-thermo body spawned hot stays soft: Marco wants that): ELASTIC ->
     MOLTEN_RESTITUTION 0.45 from 1000 to 3000 K, back up to ELASTIC from 10,000 to 30,000 K (vapor: "hotter should
     not be softer everywhere"). Bounce bodies always keep full restitution.

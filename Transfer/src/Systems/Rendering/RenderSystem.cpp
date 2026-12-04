@@ -327,8 +327,14 @@ void RenderSystem::uploadUnifiedBodies(GameState& game_state, UIState& ui_state,
         }
     }
 
-    appendPreviewBodies(m_unified_body_vertices, player_input, ui_state.spawnSettings(),
-                        worldUnitsPerUIPoint(game_state.getCameraState()));
+    // Arrows are rebuilt every frame: one per moving body while planning, plus the spawn aim's
+    m_velocity_vector_vertices.clear();
+    const double world_units_per_point = worldUnitsPerUIPoint(game_state.getCameraState());
+    if (ui_state.getIsPlanning())
+    {
+        appendBodyVelocityVectors(bodies, game_state.getAlpha(), world_units_per_point);
+    }
+    appendPreviewBodies(m_unified_body_vertices, player_input, ui_state.spawnSettings(), world_units_per_point);
     uploadVelocityVectorVertices(cmdbuf);
 
     // Emergency only: the particle budget should make this impossible. If a rule change ever breaks it, grow the
@@ -731,10 +737,26 @@ void RenderSystem::renderUIElements(SDL_GPURenderPass* pass, SDL_GPUCommandBuffe
     SDL_BindGPUFragmentSamplers(pass, 0, &tex_binding, 1);
     SDL_DrawGPUPrimitives(pass, (uint32_t)m_ui_vertices.size(), 1, 0, 0);
 }
+void RenderSystem::appendBodyVelocityVectors(const std::vector<GravitationalBody>& bodies, double alpha,
+                                             double world_units_per_point)
+{
+    for (const GravitationalBody& body : bodies)
+    {
+        if (!body.visible)
+        {
+            continue;
+        }
+        // Start where the body is drawn (the shader blends previous_position toward position by alpha)
+        DynamoEngine::Vector2D drawn_position =
+            body.previous_position + (body.position - body.previous_position) * alpha;
+        // Same scale as the spawn arrow: the tip is one second of motion ahead (a still body gets no arrow)
+        buildVelocityVectorGeometry(drawn_position, drawn_position + body.velocity, world_units_per_point);
+    }
+}
+
 void RenderSystem::appendPreviewBodies(std::vector<UnifiedBodyVertex>& vertex_data, const PlayerInput& player_input,
                                        const SpawnSettings& spawn_settings, double world_units_per_point)
 {
-    m_velocity_vector_vertices.clear();
     if (!player_input.is_aiming_spawn)
     {
         return;
@@ -1249,8 +1271,6 @@ void RenderSystem::createStarshipGPUBufferAndPipeline()
 void RenderSystem::buildVelocityVectorGeometry(DynamoEngine::Vector2D line_start, DynamoEngine::Vector2D line_end,
                                                double world_units_per_point)
 {
-    m_velocity_vector_vertices.clear();
-
     float dx = static_cast<float>(line_end.x_val - line_start.x_val);
     float dy = static_cast<float>(line_end.y_val - line_start.y_val);
     float length = static_cast<float>((line_end - line_start).magnitude());

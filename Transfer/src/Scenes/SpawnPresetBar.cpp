@@ -28,9 +28,12 @@ void addOutline(DynamoEngine::UIGeometryBuilder& builder, const SDL_FRect& box, 
 
 void SpawnPresetBar::draw(DynamoEngine::UIGeometryBuilder& builder) const
 {
+    builder.addText("Spawn Presets", {m_rect.x, m_rect.y}, LIGHT_TEXT_COLOR, TEXT_SIZE);
+
+    const float boxes_top = m_rect.y + LABEL_HEIGHT;
     for (int index = 0; index < SPAWN_PRESET_COUNT; ++index)
     {
-        const SDL_FRect box = {m_rect.x + index * (BOX_SIZE + BOX_GAP), m_rect.y, BOX_SIZE, BOX_SIZE};
+        const SDL_FRect box = {m_rect.x + index * (BOX_SIZE + BOX_GAP), boxes_top, BOX_SIZE, BOX_SIZE};
         const bool is_selected = (index == m_ui_state.getSelectedSpawnPreset());
         const bool is_saved = m_ui_state.isSpawnPresetSaved(index);
 
