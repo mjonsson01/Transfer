@@ -7,10 +7,10 @@
 
 // Particle budget. Spawns are budgeted for the worst case (every macro body shattering into DEFAULT_FRAGMENT_COUNT
 // particles), so physics can run in full and still never have more than this many particles.
-// See PhysicsSystem::potentialParticleCount. 100k = the sandbox maximum of the v0 parameters
+// See PhysicsSystem::potentialParticleCount. 48k = the sandbox maximum of the v0 parameters
 // (Notes/PHYSICS_REQUIREMENTS.md; was 20k until 2026-11-27). Past what the machine can tick in time, the simulation
 // runs slower than requested (physics thread) while the frame rate holds.
-constexpr uint32_t MAX_LIVE_PARTICLES = 100000;
+constexpr uint32_t MAX_LIVE_PARTICLES = 48000;
 
 // The most planets (macro bodies) at once. Planets drive the gameplay and stay few, debris is what scales (Marco,
 // 2026-11-27: cap the planets, not the particles). Until the particle budget went to 100k, the budget itself limited
