@@ -66,7 +66,7 @@ Change them freely after playing; the scorecard thresholds follow.
 | Debris in a typical level | 5k - 15k | |
 | Debris in a big set piece | 30k | |
 | Guaranteed on the reference 4-core laptop, at 1x | 50k | |
-| Sandbox maximum | 100k | MAX_LIVE_PARTICLES 20k |
+| Sandbox maximum | 100k | MAX_LIVE_PARTICLES 48k |
 | Debris radius | 2 - 8 px | a radius-96 cluster gives ~2.5 px fragments |
 | Sim speed slider | 0.1x - 3x (requested; see C3) | 0.1x - 3x |
 

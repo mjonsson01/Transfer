@@ -23,8 +23,8 @@ scene 6 tick  300:   1 planets   646 particles  8F321840272248BA
 scene 6 tick  600:   1 planets     0 particles  9DB152509825FCA4
 scene 6 tick  900:   1 planets     0 particles  640F4882A160F10D
 scene 6 tick 1200:   1 planets     0 particles  AC180BF1F738F851
-scene 7 tick  300:   1 planets  4960 particles  BCD0088239DB89D9
-scene 7 tick  600:   1 planets  4554 particles  C5FCA1C7ECD5B3DA
-scene 7 tick  900:   1 planets  4291 particles  4482E4F5BCCF15D3
-scene 7 tick 1200:   1 planets  4137 particles  19F79AA7FA8E9D60
-OVERALL 7AF7A1BE6CEEDF6B
+scene 7 tick  300:   1 planets  4963 particles  1472D835BCAB07E6
+scene 7 tick  600:   1 planets  4569 particles  41A5F7DDC58A26AF
+scene 7 tick  900:   1 planets  4314 particles  8D696B22DD87B04E
+scene 7 tick 1200:   1 planets  4134 particles  C5F55BB161F8B260
+OVERALL 0F94D481F6AB6AE4
