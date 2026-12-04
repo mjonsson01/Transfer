@@ -2,6 +2,11 @@
 
 #pragma once
 
+// Custom Imports
+#include "Systems/Physics/Materials.hpp"
+
+struct GravitationalBody;
+
 // The spawn panel's on/off settings, by name (for SpawnSettings::setFlag)
 enum class SpawnFlag
 {
@@ -10,6 +15,7 @@ enum class SpawnFlag
     Accretable,
     Bounce,
     Ghost,
+    Thermodynamics,
 };
 
 // What the next planet or cluster the player spawns will be like. The spawn panel (sliders and checkboxes) edits it and
@@ -39,14 +45,23 @@ struct SpawnSettings
     // (GravitationalBody::isCollidable = false). For a cluster: every particle.
     bool is_ghost = false;
 
+    // What it's made of and its state of matter; it spawns at the material's temperature for that state
+    Material material = Material::Rock;
+    Phase phase = Phase::Solid;
+    // Its heat can change (GravitationalBody::hasThermodynamics). For a cluster: every particle.
+    bool has_thermodynamics = false;
+
     // Switches one on/off setting (the spawn panel's checkboxes all go through here). Switching one ON switches off
     // the settings it makes meaningless, so the panel never shows a combination that doesn't do what it says:
     //   Ghost (never collides)    -> off: Bounce, Accretable, Shatterable (they only act in collisions)
     //   Bounce (only ever bounces) -> off: Ghost, Accretable, Shatterable (a bounce never merges or shatters)
     //   Accretable, Shatterable    -> off: Ghost, Bounce
-    //   Static                     -> works with everything
+    //   Static, Thermodynamics     -> work with everything
     // Switching a setting OFF never switches anything back on.
     void setFlag(SpawnFlag flag, bool on);
     // Whether that setting is on (what its checkbox shows)
     bool flag(SpawnFlag flag) const;
 };
+
+// Sets the body's material, phase, heat and thermodynamics from the spawn settings
+void applySpawnMaterial(const SpawnSettings& settings, GravitationalBody& body);

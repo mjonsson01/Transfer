@@ -45,15 +45,16 @@ RenderSystem::RenderSystem(GameState& game_state)
     if (m_gpu)
     {
         SDL_ClaimWindowForGPUDevice(m_gpu, m_window);
-        if (SDL_WindowSupportsGPUPresentMode(m_gpu, m_window, SDL_GPU_PRESENTMODE_IMMEDIATE))
-        {
-            SDL_SetGPUSwapchainParameters(m_gpu, m_window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
-                                          SDL_GPU_PRESENTMODE_IMMEDIATE);
-        }
-        else
-        {
-            SDL_Log("IMMEDIATE present mode not supported: vsync stays on");
-        }
+        // if (SDL_WindowSupportsGPUPresentMode(m_gpu, m_window, SDL_GPU_PRESENTMODE_IMMEDIATE))
+        // {
+        //     SDL_SetGPUSwapchainParameters(m_gpu, m_window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
+        //                                   SDL_GPU_PRESENTMODE_IMMEDIATE);
+        // }
+        // else
+        // {
+        //     SDL_Log("IMMEDIATE present mode not supported: vsync stays on");
+        // }
+        SDL_SetGPUSwapchainParameters(m_gpu, m_window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_VSYNC);
     }
     // 2. Resource/Font Setup
     UIFontRegular = TTF_OpenFont(Utilities::GetResourcePath("Fonts/SpaceMono-Regular.ttf").c_str(), UI_FONT_SIZE);
@@ -739,6 +740,7 @@ void RenderSystem::appendPreviewBodies(std::vector<UnifiedBodyVertex>& vertex_da
     GravitationalBody preview_body = {};
     preview_body.mass = spawn_settings.mass;
     preview_body.radius = spawn_settings.radius;
+    applySpawnMaterial(spawn_settings, preview_body);
     preview_body.position = aim.world_position;
     preview_body.previousPosition = preview_body.position; // to prevent alpha interpolation artifacts
     if (aim.with_velocity)

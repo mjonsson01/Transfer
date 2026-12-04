@@ -15,9 +15,10 @@ struct UnifiedBodyVertex
     float charge;
 
     // Identification
-    uint32_t flags; // gets all the property bools. room for 16 property bools.
+    uint32_t flags; // bits 0 to 15: property bools; 16 to 23: the matter byte (packMatter); 24 to 31: free
     uint32_t seed;  // used to generate procedural patterns later.
 };
+constexpr uint32_t VERTEX_MATTER_SHIFT = 16; // must match UnifiedGravBody.frag.hlsl
 
 struct TwinklingStarVertex
 {

@@ -49,6 +49,10 @@ void layOutAndPopulateFragments(const GravitationalBody& body, uint32_t max_coun
         // p.isForceState = body.isForceState; // gameplay decision, tbd.
         p.macroIdentifier = body.macroIdentifier;
         p.isParticle = true;
+        p.material = body.material;
+        p.phase = body.phase;
+        p.heat = body.heat;
+        p.hasThermodynamics = body.hasThermodynamics;
 
         fragments_out.push_back(p);
     }

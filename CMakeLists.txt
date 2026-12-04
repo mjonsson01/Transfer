@@ -247,8 +247,11 @@ if(TRANSFER_BUILD_TESTS)
     file(GLOB_RECURSE TEST_SRC_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Tests/*.cpp")
     file(GLOB_RECURSE ENGINE_SRC_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Transfer/src/DynamoEngine/*.cpp")
 
+    # Game files that include no other game code, so their tests can build them alone
+    set(GAME_SRC_FILES_UNDER_TEST "${CMAKE_SOURCE_DIR}/Transfer/src/Systems/Physics/Materials.cpp")
+
     if(TEST_SRC_FILES)
-        add_executable(TransferTests ${TEST_SRC_FILES})
+        add_executable(TransferTests ${TEST_SRC_FILES} ${GAME_SRC_FILES_UNDER_TEST})
         target_include_directories(TransferTests PRIVATE
             "${CMAKE_SOURCE_DIR}/Transfer/src"  # engine / game headers:  #include "DynamoEngine/..."
             "${CMAKE_SOURCE_DIR}/Tests"         # test utilities:         #include "TestingUtilities/..."

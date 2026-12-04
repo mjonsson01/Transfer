@@ -109,13 +109,13 @@ class PhysicsSystem
     void handleCollisionEvents(UniverseState& universe_state);
     void handleMacroMacroCollisions(UniverseState& universe_state);
     void handleMacroParticleCollisions(UniverseState& universe_state);
-    // Debris-debris contacts: builds the grid, then resolves the pairs it finds one after another (each pair sees
-    // the pushes of the pairs before it), alternating the sweep direction every tick
-    void handleParticleParticleCollisions(UniverseState& universe_state);
+    // Debris-debris contacts and fluid forces: builds the grid, then resolves the pairs it finds one after another
+    // (each pair sees the pushes of the pairs before it), alternating the sweep direction every tick
+    void handleParticleParticleCollisions(UniverseState& universe_state, double time_step);
     // Particle i against the candidates the grid finds for it (in reverse order when `backward`); `candidates` is
     // reused work space
     void resolveContactsOfParticle(size_t i, bool backward, UniverseState& universe_state,
-                                   std::vector<size_t>& candidates);
+                                   std::vector<size_t>& candidates, double time_step);
     // The player's ship against planets and debris: never overlapping, bouncing with SHIP_RESTITUTION
     void handleShipCollisions(UniverseState& universe_state);
     // Pushes the ship and one body apart along the contact normal, then bounces them if they're still closing.
@@ -141,10 +141,11 @@ class PhysicsSystem
     // so the same body breaking on the same tick always breaks the same way.
     void substituteWithParticles(GravitationalBody& original_body, std::vector<GravitationalBody>& fragments_out,
                                  uint32_t target_fragment_count, uint64_t random_key);
+    // `heat_energy`: joules of impact heat for the fragments, the most per kg near the impact point
     void substituteWithParticlesFromImpact(GravitationalBody& original_body,
                                            std::vector<GravitationalBody>& fragments_out,
                                            uint32_t target_fragment_count, const DynamoEngine::Vector2D& impactPoint,
-                                           uint64_t random_key);
+                                           uint64_t random_key, double heat_energy);
     // Particles alive now plus fragments waiting to join them (what MAX_LIVE_PARTICLES limits)
     size_t liveParticleCount(const UniverseState& universe_state) const;
     // Live particles plus the worst case still to come: every macro body shattering into DEFAULT_FRAGMENT_COUNT
@@ -171,6 +172,13 @@ class PhysicsSystem
                                                                // with the user-defined attributes
     void createParticleCluster(UniverseState& universe_state, const SpawnProperties& spawn_aim,
                                const SpawnSettings& spawn_settings);
+
+    // --- Heat, phases and promotion (thermodynamics on), defined in Systems/Physics/MaterialPhysics.cpp ---
+    // Cooling to space, then each body's phase follows its heat
+    void updateHeatAndPhases(UniverseState& universe_state);
+    // Every PROMOTION_INTERVAL_TICKS: each touching group of PROMOTION_MIN_PARTICLES or more fused particles of one
+    // material becomes one solid macro body
+    void promoteFusedSolids(UniverseState& universe_state);
 
     // --- Player Physics ---
     void applyShipInputPhysics(UniverseState& universe_state, const ShipControls& ship_controls);
@@ -236,6 +244,11 @@ class PhysicsSystem
     int m_ticks_since_debris_sort = 0;
     // Flips every tick: the debris pair pass sweeps the list forward, then backward (handleParticleParticleCollisions)
     bool m_sweep_debris_backward = false;
+    // promoteFusedSolids' work space, by particle index: its parent in its group (union-find), and for a group's root
+    // particle, the group's size and the index of the macro body it becomes (-1: none)
+    std::vector<uint32_t> m_group_parent;
+    std::vector<uint32_t> m_group_size;
+    std::vector<int> m_group_body;
 
     // Splits the loops where each body only changes itself between the physics thread and PHYSICS_HELPER_THREADS
     // helpers (Verlet, gravity on debris, walls and box)

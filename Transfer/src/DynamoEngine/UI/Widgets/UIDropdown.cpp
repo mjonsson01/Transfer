@@ -52,7 +52,7 @@ void UIDropdown::update(float delta_seconds)
     }
 }
 
-// Geometry, button is m_rect, option rows stack directly below with the same size
+// Geometry, button is m_rect, option rows stack directly below (or above) with the same size
 
 bool UIDropdown::isOnButton(Vector2F point) const
 {
@@ -61,7 +61,10 @@ bool UIDropdown::isOnButton(Vector2F point) const
 
 SDL_FRect UIDropdown::optionRect(int option_index) const
 {
-    const float row_y = m_rect.y + m_rect.h * static_cast<float>(option_index + 1); // row 0 sits right under the button
+    // Row 0 sits right next to the button: under it, or above it when opening up
+    const float rows_away = static_cast<float>(option_index + 1);
+    const float row_y =
+        (m_open_direction == DropdownDirection::Up) ? m_rect.y - m_rect.h * rows_away : m_rect.y + m_rect.h * rows_away;
     return {m_rect.x, row_y, m_rect.w, m_rect.h};
 }
 

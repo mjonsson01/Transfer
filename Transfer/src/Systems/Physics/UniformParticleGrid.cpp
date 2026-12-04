@@ -2,6 +2,8 @@
 
 #include "Systems/Physics/UniformParticleGrid.hpp"
 
+#include "Systems/Physics/PhysicsConstants.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -44,13 +46,16 @@ uint32_t UniformParticleGrid::slotOfCell(int64_t column, int64_t row) const
 
 void UniformParticleGrid::chooseCellSize(const std::vector<GravitationalBody>& particles)
 {
-    // As wide as the biggest particle, so touching particles are always in the same or neighboring cells
-    double largest_radius = 0.5; // floor, so the cell size never collapses to ~0 with no or tiny particles
+    // As wide as the farthest any particle reaches (its radius, or FLUID_REACH times it for fluids), so interacting
+    // particles are always in the same or neighboring cells
+    double largest_reach = 0.5; // floor, so the cell size never collapses to ~0 with no or tiny particles
     for (const GravitationalBody& particle : particles)
     {
-        largest_radius = std::max(largest_radius, particle.radius);
+        double reach =
+            feelsFluidForces(particle.phase, particle.isFused) ? FLUID_REACH * particle.radius : particle.radius;
+        largest_reach = std::max(largest_reach, reach);
     }
-    m_cell_size = 2.0 * largest_radius;
+    m_cell_size = 2.0 * largest_reach;
 }
 
 void UniformParticleGrid::build(const std::vector<GravitationalBody>& particles)

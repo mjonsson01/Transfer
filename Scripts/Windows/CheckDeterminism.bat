@@ -1,6 +1,6 @@
 @echo off
 REM Builds the game (incremental Release, into build\), runs its determinism check (TransferGame --determinism-check:
-REM six fixed physics scenes, no window, ~1 s) and compares the output with the Mac's saved reference,
+REM seven fixed physics scenes, no window, ~1 s) and compares the output with the Mac's saved reference,
 REM Notes\determinism_check_mac.txt. Identical = Windows plays the physics out bit for bit the same as the Mac.
 REM   Scripts\Windows\CheckDeterminism.bat            build, run, compare with the reference
 REM   Scripts\Windows\CheckDeterminism.bat nobuild    run the existing build, compare

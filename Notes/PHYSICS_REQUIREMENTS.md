@@ -54,6 +54,10 @@ most of the gameplay; debris is an obstacle and a level object to design around.
 - D3. Contact behavior comes from the two particles' materials: restitution, friction, cohesion (stickiness), and
   their temperature-dependent versions (magma: runny when hot, stiff when cool).
 - D4. Gas is a different kind of interaction (pressure, no packing) and comes later, on the same grid.
+- BUILT 2026-12-03 (D1, D2, D4, and D3's cohesion and runny-when-hot viscosity): Rock, Metal, Water and Hydrogen,
+  each in any state of matter, heat as the stored state, fluid forces, promotion of frozen debris. How it works and
+  what differs from the plan: Notes/MATERIALS_AND_HEAT_PLAN.md ("As built"). Still open from D3: per-material solid
+  restitution and friction.
 
 ## Starting parameters (v0, 2026-11-27): build around these, then tune by feel
 
@@ -205,6 +209,11 @@ Rejected (2026-11-27): gather/Jacobi as the main solver (collapses deep piles, s
   discs per material or temperature once those exist.
 - Staggered threads for the debris solver (Marco's idea, 2026-11-30): a second thread runs another pass a fixed number
   of grid columns behind the first ("pipelined" Gauss-Seidel); deterministic if the gap is fixed.
+- Softer debris-debris gravity when it comes back (Marco, 2026-12-03). It's off today (every pair is O(n^2); a grid
+  method is planned). The pair rule in `gravityForce` softens by half the two radii, which lets touching particles
+  pull very hard on each other. For debris pairs, soften over a longer distance (a few particle radii, or about a
+  grid cell): close pairs then pull gently, clumps don't snap together or fight the contacts, and the far pull is
+  unchanged. A grid or tree method needs a softening length like this anyway.
 
 ## Open questions
 - Rotating, shaped bodies (chunky asteroids, rubble pieces) as a separate body type later. Soft Step was built for

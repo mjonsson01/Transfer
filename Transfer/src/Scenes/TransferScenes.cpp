@@ -11,6 +11,8 @@
 #include "DynamoEngine/UI/Widgets/UILabel.hpp"
 #include "DynamoEngine/UI/Widgets/UIRow.hpp"
 #include "DynamoEngine/UI/Widgets/UISlider.hpp"
+#include "Systems/Physics/Materials.hpp"
+#include "Scenes/VisorKey.hpp"
 #include "Systems/Physics/PhysicsConstants.hpp"
 
 // Standard Library Imports
@@ -23,6 +25,7 @@
 
 namespace
 {
+using DynamoEngine::DropdownDirection;
 using DynamoEngine::Scene;
 using DynamoEngine::SceneManager;
 using DynamoEngine::SceneSettings;
@@ -49,7 +52,9 @@ constexpr float READOUT_LINE_HEIGHT = 27.0f;        // the top-left text lines (
 constexpr float SECTION_TITLE_GAP = 4.0f;           // between a section's title and its checkboxes
 constexpr float SPAWN_SECTION_SPACING = 40.0f;      // between neighboring sections
 constexpr float CHECKBOX_ROW_SPACING = 8.0f;        // between the rows of a section with more than one row
-constexpr int SPAWN_PANEL_CHECKBOX_ROWS = 1;        // the tallest section's rows (all one row today)
+constexpr int SPAWN_PANEL_CHECKBOX_ROWS = 2;        // the tallest section's rows (Global: checkboxes, then dropdowns)
+constexpr Vector2F MATERIAL_DROPDOWN_SIZE = {260.0f, 36.0f}; // "Material: Hydrogen" fits, like "Visor: Temperature"
+constexpr Vector2F STATE_DROPDOWN_SIZE = {200.0f, 36.0f};    // as wide as a checkbox
 constexpr float SPAWN_PANEL_HEIGHT = SECTION_TITLE_HEIGHT + SECTION_TITLE_GAP +
                                      SPAWN_PANEL_CHECKBOX_ROWS * CHECKBOX_SIZE.y_val +
                                      (SPAWN_PANEL_CHECKBOX_ROWS - 1) * CHECKBOX_ROW_SPACING;
@@ -61,17 +66,21 @@ constexpr float SLIDER_SPACING = 125.0f;
 // Derived from the spawn panel, so the sliders always sit above it and the two can never overlap
 constexpr float SLIDER_ROW_BOTTOM_MARGIN = SPAWN_PANEL_BOTTOM_MARGIN + SPAWN_PANEL_HEIGHT + SLIDERS_TO_SPAWN_PANEL_GAP;
 
-// The top corners: the readouts (top-left), the visor dropdown with the profiler overlay under it (top-right)
+// The top corners: the readouts (top-left), the visor dropdown with the profiler overlay beside it (top-right). Beside,
+// not under: the two-row spawn panel leaves no room for the profiler's lines below the dropdown. The visor's color key
+// sits under the dropdown.
 constexpr float TOP_CORNER_MARGIN = 10.0f; // from the window's edges
 constexpr Vector2F VISOR_DROPDOWN_SIZE = {260.0f, 36.0f};
-constexpr float PROFILER_GAP_BELOW_VISOR = 8.0f;
+constexpr Vector2F VISOR_KEY_SIZE = {260.0f, 96.0f}; // title, bar and tick labels (VisorKey.cpp)
+constexpr float VISOR_KEY_GAP = 8.0f;                // between the dropdown and the key
+constexpr float PROFILER_GAP_BESIDE_VISOR = 8.0f;
 // The profiler's longest line is 46 characters ("%-19s %8.3f %8.3f %8.3f" in Game::profilerReportLines). The UI font,
 // Space Mono, is monospaced: every character is 0.612 em wide, 11 points at 18 pt, so 46 of them take ~507 points.
 constexpr float PROFILER_TEXT_WIDTH = 520.0f;
 // The profiler column must end above the slider row. 1280 x 720 is the tightest the UI space ever gets (UIRoot::fitScale
 // only ever adds space), so checking it there covers every window.
-constexpr float PROFILER_COLUMN_BOTTOM = TOP_CORNER_MARGIN + VISOR_DROPDOWN_SIZE.y_val + PROFILER_GAP_BELOW_VISOR +
-                                         static_cast<float>(MAX_PROFILER_LINES) * READOUT_LINE_HEIGHT;
+constexpr float PROFILER_COLUMN_BOTTOM =
+    TOP_CORNER_MARGIN + static_cast<float>(MAX_PROFILER_LINES) * READOUT_LINE_HEIGHT;
 constexpr float SLIDER_ROW_TOP = DynamoEngine::UI_REFERENCE_HEIGHT - SLIDER_ROW_BOTTOM_MARGIN - SLIDER_SIZE.y_val;
 static_assert(PROFILER_COLUMN_BOTTOM < SLIDER_ROW_TOP,
               "The profiler overlay would overlap the sliders: lower MAX_PROFILER_LINES or move the sliders down");
@@ -145,6 +154,19 @@ void addSpawnCheckbox(UIRow& checkbox_row, const std::string& label, SpawnSettin
     // Through setFlag, so checking one box unchecks the boxes it makes meaningless (they show it next frame)
     checkbox->setOnToggled([&settings, flag](bool is_checked) { settings.setFlag(flag, is_checked); });
     checkbox_row.addChild(std::move(checkbox));
+}
+
+// One spawn-panel dropdown bound to a SpawnSettings value. It opens upward: the panel sits at the bottom of the screen.
+std::unique_ptr<UIDropdown> makeSpawnDropdown(const std::string& title, std::vector<std::string> labels, Vector2F size,
+                                              UIDropdown::OptionChosenAction on_chosen,
+                                              UIDropdown::SelectionSource selection_source)
+{
+    std::unique_ptr<UIDropdown> dropdown = std::make_unique<UIDropdown>(title, std::move(labels));
+    dropdown->setPlacement({.size = size});
+    dropdown->setOpenDirection(DropdownDirection::Up);
+    dropdown->setOnOptionChosen(std::move(on_chosen));
+    dropdown->setSelectionSource(std::move(selection_source));
+    return dropdown;
 }
 
 // One titled section of the spawn panel: the title on one line, its checkboxes underneath (one row, or a column of
@@ -333,14 +355,17 @@ void addSandboxUI(DynamoEngine::UIRoot& ui, UIState& ui_state, GameState& game_s
                                       { camera_state.visor_view = static_cast<VisorView>(option_index); });
     visor_dropdown->setSelectionSource([&camera_state]() { return static_cast<int>(camera_state.visor_view); });
 
-    // Top-right column: the visor dropdown, then the profiler overlay (F4 frame / F5 physics) under it, clear of the
-    // sliders (see the static_assert at the top). The dropdown's open list is drawn over the profiler text.
-    std::unique_ptr<UIColumn> top_right = std::make_unique<UIColumn>(0.0f);
-    top_right->setPlacement({.align = UIAlign::TopRight, .margin = TOP_CORNER_MARGIN});
-    top_right->addChild(std::move(visor_dropdown));
-    std::unique_ptr<UIElement> profiler_gap = std::make_unique<UIElement>(); // empty: just space
-    profiler_gap->setPlacement({.size = {0.0f, PROFILER_GAP_BELOW_VISOR}});
-    top_right->addChild(std::move(profiler_gap));
+    // The dropdown with the current view's color key under it
+    std::unique_ptr<UIColumn> visor_column = std::make_unique<UIColumn>(VISOR_KEY_GAP);
+    visor_column->setPlacement({.align = UIAlign::TopRight});
+    visor_column->addChild(std::move(visor_dropdown));
+    std::unique_ptr<VisorKey> visor_key = std::make_unique<VisorKey>(camera_state);
+    visor_key->setPlacement({.size = VISOR_KEY_SIZE});
+    visor_column->addChild(std::move(visor_key));
+
+    // Top-right: the profiler overlay (F4 frame / F5 physics) with the visor column to its right, both clear of the
+    // sliders (see the static_assert at the top)
+    std::unique_ptr<UIColumn> profiler_column = std::make_unique<UIColumn>(0.0f);
     // One label per line of the latest report. Wide enough for the longest line, so the column is that wide and the
     // text (drawn from each label's left edge) stays on screen.
     for (size_t line_index = 0; line_index < MAX_PROFILER_LINES; ++line_index)
@@ -364,8 +389,12 @@ void addSandboxUI(DynamoEngine::UIRoot& ui, UIState& ui_state, GameState& game_s
                 }
                 return lines[line_index];
             });
-        top_right->addChild(std::move(profiler_label));
+        profiler_column->addChild(std::move(profiler_label));
     }
+    std::unique_ptr<UIRow> top_right = std::make_unique<UIRow>(PROFILER_GAP_BESIDE_VISOR);
+    top_right->setPlacement({.align = UIAlign::TopRight, .margin = TOP_CORNER_MARGIN});
+    top_right->addChild(std::move(profiler_column));
+    top_right->addChild(std::move(visor_column));
     ui.addChild(std::move(top_right));
 
     // The three sliders, left to right: simulation speed, radius, mass
@@ -394,6 +423,32 @@ void addSandboxUI(DynamoEngine::UIRoot& ui, UIState& ui_state, GameState& game_s
     addSpawnCheckbox(*global_checkboxes, "Bounce", spawn_settings, SpawnFlag::Bounce);
     addSpawnCheckbox(*global_checkboxes, "Ghost", spawn_settings, SpawnFlag::Ghost);
 
+    // Global, second row: what it's made of, its state of matter, and whether its heat can change
+    std::vector<std::string> material_names;
+    for (int m = 0; m < MATERIAL_COUNT; ++m)
+    {
+        material_names.push_back(materialProperties(static_cast<Material>(m)).name);
+    }
+    std::vector<std::string> phase_names;
+    for (int p = 0; p < PHASE_COUNT; ++p)
+    {
+        phase_names.push_back(phaseName(static_cast<Phase>(p)));
+    }
+    std::unique_ptr<UIRow> global_matter = std::make_unique<UIRow>(CHECKBOX_SPACING);
+    global_matter->addChild(makeSpawnDropdown(
+        "Material", material_names, MATERIAL_DROPDOWN_SIZE,
+        [&spawn_settings](int index) { spawn_settings.material = static_cast<Material>(index); },
+        [&spawn_settings]() { return static_cast<int>(spawn_settings.material); }));
+    global_matter->addChild(makeSpawnDropdown(
+        "State", phase_names, STATE_DROPDOWN_SIZE,
+        [&spawn_settings](int index) { spawn_settings.phase = static_cast<Phase>(index); },
+        [&spawn_settings]() { return static_cast<int>(spawn_settings.phase); }));
+    addSpawnCheckbox(*global_matter, "Thermodynamics", spawn_settings, SpawnFlag::Thermodynamics);
+
+    std::unique_ptr<UIColumn> global_rows = std::make_unique<UIColumn>(CHECKBOX_ROW_SPACING);
+    global_rows->addChild(std::move(global_checkboxes));
+    global_rows->addChild(std::move(global_matter));
+
     // Macro body: settings only planets have
     std::unique_ptr<UIRow> macro_checkboxes = std::make_unique<UIRow>(CHECKBOX_SPACING);
     addSpawnCheckbox(*macro_checkboxes, "Static", spawn_settings, SpawnFlag::Static);
@@ -401,7 +456,7 @@ void addSandboxUI(DynamoEngine::UIRoot& ui, UIState& ui_state, GameState& game_s
 
     std::unique_ptr<UIRow> spawn_panel = std::make_unique<UIRow>(SPAWN_SECTION_SPACING);
     spawn_panel->setPlacement({.align = UIAlign::BottomCenter, .margin = SPAWN_PANEL_BOTTOM_MARGIN});
-    spawn_panel->addChild(makeSpawnSection("Global Instantiation Properties", std::move(global_checkboxes)));
+    spawn_panel->addChild(makeSpawnSection("Global Instantiation Properties", std::move(global_rows)));
     spawn_panel->addChild(makeSpawnSection("Macro Body Instantiation Properties", std::move(macro_checkboxes)));
 
     ui.addChild(std::move(spawn_panel));

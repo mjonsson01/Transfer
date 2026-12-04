@@ -439,6 +439,22 @@ TEST_F(UIDropdownTest, SelectionSourceDecidesWhatIsShown)
     EXPECT_EQ(dropdown->selectedOption(), 1);
 }
 
+TEST_F(UIDropdownTest, OpeningUpStacksTheOptionsAboveTheButton)
+{
+    // Moved 200 in from the corner: the button covers y 200-240, option row i covers the 40 above 200 - 40i
+    dropdown->setPlacement({.align = UIAlign::TopLeft, .size = {200.0f, 40.0f}, .margin = 200.0f});
+    dropdown->setOpenDirection(DropdownDirection::Up);
+    root.updateElements(0.016f);
+    const Vector2F on_button = {300.0f, 220.0f};
+    const Vector2F on_option_2 = {300.0f, 200.0f - 40.0f * 3.0f + 20.0f};
+
+    dropdown->onMousePressed(on_button);
+    dropdown->onMousePressed(on_option_2);
+
+    EXPECT_EQ(options_chosen, (std::vector<int>{2}));
+    EXPECT_FALSE(dropdown->isOpen());
+}
+
 TEST_F(UIDropdownTest, DrawsAboveEverythingElse)
 {
     EXPECT_EQ(dropdown->layer(), UILayer::Overlay);

@@ -12,6 +12,13 @@
 
 namespace DynamoEngine
 {
+// Which way the list opens from the button
+enum class DropdownDirection
+{
+    Down,
+    Up, // for a dropdown near the bottom of the screen
+};
+
 // A collapsible set of buttons showing the current choice. Pressing it pops open the list of sub options as buttons.
 // A click on a button should choose it and collapse the list. Clicking anywhere else should close the menu
 // Draws in the Overlay layer
@@ -30,6 +37,8 @@ class UIDropdown : public UIElement
     // Where the selection comes from every frame
     void setSelectionSource(SelectionSource source) { m_selection_source = std::move(source); }
 
+    void setOpenDirection(DropdownDirection direction) { m_open_direction = direction; } // Down by default
+
     void selectOption(int option_index);                     // selects without calling the chosen action
     int selectedOption() const { return m_selected_option; } // getter for the selected option
     bool isOpen() const { return m_is_open; }
@@ -47,7 +56,7 @@ class UIDropdown : public UIElement
     static constexpr int NO_OPTION = -1;
 
     bool isOnButton(Vector2F point) const;        // if on the top level button that pops open the dropdown
-    SDL_FRect optionRect(int option_index) const; // option idx row stacked below button
+    SDL_FRect optionRect(int option_index) const; // option row, stacked below (or above) the button
     int optionAt(Vector2F point) const;           // Option row under point or NO_OPTION;
 
     std::string m_title;
@@ -55,6 +64,7 @@ class UIDropdown : public UIElement
     OptionChosenAction m_on_option_chosen; // empty = nothing is listening
     SelectionSource m_selection_source;    // empty = only selectOption() and player change it
 
+    DropdownDirection m_open_direction = DropdownDirection::Down;
     int m_selected_option = 0;
     int m_hovered_option = NO_OPTION;
     bool m_is_open = false;

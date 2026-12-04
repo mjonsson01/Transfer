@@ -3,6 +3,7 @@
 #include "PhysicsSystem.hpp"
 #include "DynamoEngine/Math/DeterministicMath.hpp"
 #include "DynamoEngine/Math/DeterministicRandom.hpp"
+#include "Systems/Physics/MaterialPhysics.hpp"
 #include "Systems/Physics/PhysicsConstants.hpp"
 
 // What each random number is for, so two decisions about the same body never get the same number (see
@@ -74,6 +75,9 @@ void PhysicsSystem::advanceUniverseState(UniverseState& universe_state, const Sh
 
         integrateUniversePhysics(universe_state, DebrisContacts::Resolve);
 
+        updateHeatAndPhases(universe_state);
+        promoteFusedSolids(universe_state);
+
         cleanupGravBodies(universe_state);
     } // the whole tick is recorded here, before profiling is switched off again
     m_profiling_real_tick = false;
@@ -114,7 +118,7 @@ void PhysicsSystem::integrateStep(UniverseState& universe_state, BodyGroup group
     // push resting debris into each other
     if (includesDebris(group) && debris_contacts == DebrisContacts::Resolve)
     {
-        handleParticleParticleCollisions(universe_state);
+        handleParticleParticleCollisions(universe_state, time_step);
         bounceOffCollisionBox(universe_state, BoxSides::BeforeCollisions, group);
     }
     {
@@ -515,7 +519,7 @@ void PhysicsSystem::handleMacroParticleCollisions(UniverseState& universe_state)
     }
 }
 
-void PhysicsSystem::handleParticleParticleCollisions(UniverseState& universe_state)
+void PhysicsSystem::handleParticleParticleCollisions(UniverseState& universe_state, double time_step)
 {
     std::vector<GravitationalBody>& particles = universe_state.particles;
 
@@ -536,12 +540,12 @@ void PhysicsSystem::handleParticleParticleCollisions(UniverseState& universe_sta
     for (size_t step = 0; step < num_particles; ++step)
     {
         size_t i = m_sweep_debris_backward ? (num_particles - 1 - step) : step;
-        resolveContactsOfParticle(i, m_sweep_debris_backward, universe_state, candidates);
+        resolveContactsOfParticle(i, m_sweep_debris_backward, universe_state, candidates, time_step);
     }
 }
 
 void PhysicsSystem::resolveContactsOfParticle(size_t i, bool backward, UniverseState& universe_state,
-                                              std::vector<size_t>& candidates)
+                                              std::vector<size_t>& candidates, double time_step)
 {
     std::vector<GravitationalBody>& particles = universe_state.particles;
     if (!particles[i].isCollidable || particles[i].isMarkedForDeletion)
@@ -560,6 +564,16 @@ void PhysicsSystem::resolveContactsOfParticle(size_t i, bool backward, UniverseS
             continue;
         }
 
+        // Fluid forces reach past touching, so they come before the touching test
+        if (feelFluidForces(particles[i], particles[j]))
+        {
+            applyFluidForces(particles[i], particles[j], time_step);
+            if (particles[i].phase == Phase::Gas && particles[j].phase == Phase::Gas)
+            {
+                continue; // gas never has hard contacts with gas
+            }
+        }
+
         CollisionInfo collision_info = getCollisionInfo(particles[i], particles[j]);
         if (!collision_info.shouldCollide)
         {
@@ -568,6 +582,12 @@ void PhysicsSystem::resolveContactsOfParticle(size_t i, bool backward, UniverseS
 
         GravitationalBodyPair grav_body_pair = pickMassPair(particles[i], particles[j]);
         handleDynamicCollision(grav_body_pair, collision_info, universe_state);
+        // Touching bodies share heat (unless the contact just absorbed one of them)
+        if (particles[i].hasThermodynamics && particles[j].hasThermodynamics && !particles[i].isMarkedForDeletion &&
+            !particles[j].isMarkedForDeletion)
+        {
+            conductHeat(particles[i], particles[j], time_step);
+        }
         // particles[i] may have just been absorbed: it's gone, so it can't hit anything else this tick
         if (particles[i].isMarkedForDeletion)
         {
@@ -685,15 +705,30 @@ void PhysicsSystem::handleDynamicCollision(GravitationalBodyPair& grav_body_pair
         DynamoEngine::Vector2D toward_lighter = (lighter.position - heavier.position).normalize();
         DynamoEngine::Vector2D impact_point = heavier.position + toward_lighter * heavier.radius;
 
+        // IMPACT_HEAT_SHARE of the impact energy becomes heat, half for each body (thermodynamics only)
+        double m_l = std::abs(lighter.mass);
+        double m_h = std::abs(heavier.mass);
+        double impact_energy =
+            0.5 * (m_l * m_h / (m_l + m_h)) * collisionInfo.absNormalSpeed * collisionInfo.absNormalSpeed;
+        double heat_per_body = 0.5 * IMPACT_HEAT_SHARE * impact_energy;
+
         if (heavier_shatters)
         {
             substituteWithParticlesFromImpact(heavier, m_pending_fragments, DEFAULT_FRAGMENT_COUNT, impact_point,
-                                              bodyRandomKey(universe_state, heavier));
+                                              bodyRandomKey(universe_state, heavier), heat_per_body);
+        }
+        else
+        {
+            addHeat(heavier, heat_per_body);
         }
         if (lighter_shatters)
         {
             substituteWithParticlesFromImpact(lighter, m_pending_fragments, DEFAULT_FRAGMENT_COUNT, impact_point,
-                                              bodyRandomKey(universe_state, lighter));
+                                              bodyRandomKey(universe_state, lighter), heat_per_body);
+        }
+        else
+        {
+            addHeat(lighter, heat_per_body);
         }
         return;
     }
@@ -734,7 +769,7 @@ void PhysicsSystem::handleDynamicCollision(GravitationalBodyPair& grav_body_pair
             DynamoEngine::Vector2D toward_lighter = (lighter.position - heavier.position).normalize();
             DynamoEngine::Vector2D contact_point = heavier.position + toward_lighter * heavier.radius;
             substituteWithParticlesFromImpact(lighter, m_pending_fragments, DEFAULT_FRAGMENT_COUNT / 3, contact_point,
-                                              bodyRandomKey(universe_state, lighter));
+                                              bodyRandomKey(universe_state, lighter), 0.0);
         }
         else if (heavier.isParticle)
         {
@@ -830,7 +865,8 @@ void PhysicsSystem::handleElasticCollisions(GravitationalBody& smallerBody, Grav
         double v_n = (dyn.velocity - stat.velocity).dot(n);
         if (v_n < 0.0)
         {
-            dyn.velocity -= n * (1.0 + ELASTIC_RESTITUTION) * v_n;
+            double restitution = isFluidContact(dyn, stat) ? fluidRestitution(dyn, stat) : ELASTIC_RESTITUTION;
+            dyn.velocity -= n * (1.0 + restitution) * v_n;
         }
 
         // Push the other body all the way out: the static one can't move, and a drifting static body would otherwise
@@ -869,8 +905,14 @@ void PhysicsSystem::handleElasticCollisions(GravitationalBody& smallerBody, Grav
         double v_larger_n_new =
             (v_larger_n * (m_larger - m_smaller) + 2 * m_smaller * v_smaller_n) / (m_smaller + m_larger);
 
-        smallerBody.velocity += normal_vector * (v_smaller_n_new - v_smaller_n) * ELASTIC_RESTITUTION;
-        largerBody.velocity += normal_vector * (v_larger_n_new - v_larger_n) * ELASTIC_RESTITUTION;
+        // The elastic change times bounce_factor: a true restitution of 2 * bounce_factor - 1
+        double bounce_factor = ELASTIC_RESTITUTION;
+        if (isFluidContact(smallerBody, largerBody))
+        {
+            bounce_factor = (1.0 + fluidRestitution(smallerBody, largerBody)) / 2.0;
+        }
+        smallerBody.velocity += normal_vector * (v_smaller_n_new - v_smaller_n) * bounce_factor;
+        largerBody.velocity += normal_vector * (v_larger_n_new - v_larger_n) * bounce_factor;
     }
 
     double penetration = (smallerBody.radius + largerBody.radius) - distance;
@@ -920,6 +962,16 @@ void PhysicsSystem::handleAccretion(GravitationalBodyPair& grav_body_pair)
     if (heavier.isParticle)
     {
         return;
+    }
+
+    // The merge's lost kinetic energy becomes heat, mixed with the absorbed body's heat (heavier keeps its material)
+    if (heavier.hasThermodynamics)
+    {
+        double m_h = std::abs(heavier.mass);
+        double m_l = std::abs(lighter.mass);
+        double closing_speed = (heavier.velocity - lighter.velocity).magnitude();
+        double merge_energy = 0.5 * (m_h * m_l / (m_h + m_l)) * closing_speed * closing_speed;
+        heavier.heat = (m_h * heavier.heat + m_l * lighter.heat + merge_energy) / (m_h + m_l);
     }
 
     // Opposite signs subtract. The merge rule needs a 10x size ratio, so at least 90% of the heavier mass is always
@@ -1016,7 +1068,8 @@ void PhysicsSystem::substituteWithParticles(GravitationalBody& original_body,
 void PhysicsSystem::substituteWithParticlesFromImpact(GravitationalBody& original_body,
                                                       std::vector<GravitationalBody>& fragments_out,
                                                       uint32_t target_fragment_count,
-                                                      const DynamoEngine::Vector2D& impactPoint, uint64_t random_key)
+                                                      const DynamoEngine::Vector2D& impactPoint, uint64_t random_key,
+                                                      double heat_energy)
 {
     const double R = original_body.radius;
     const double original_mass = original_body.mass;
@@ -1050,6 +1103,25 @@ void PhysicsSystem::substituteWithParticlesFromImpact(GravitationalBody& origina
         GravitationalBody& p = fragments_out[i];
         p.mass = original_mass * (p.radius * p.radius * p.radius) / total_weighted_volume;
         p.invMass = 1.0 / p.mass;
+    }
+
+    // The impact's heat: the most per kg at the impact point, IMPACT_HEAT_FAR_SIDE_SHARE of that on the far side
+    if (original_body.hasThermodynamics && heat_energy > 0.0)
+    {
+        auto heatWeight = [&](const GravitationalBody& p)
+        {
+            double t = std::clamp((p.position - impactPoint).magnitude() / (2.0 * R), 0.0, 1.0);
+            return 1.0 - (1.0 - IMPACT_HEAT_FAR_SIDE_SHARE) * t; // per kg
+        };
+        double total_weight = 0.0;
+        for (size_t i = start_index; i < fragments_out.size(); ++i)
+        {
+            total_weight += std::abs(fragments_out[i].mass) * heatWeight(fragments_out[i]);
+        }
+        for (size_t i = start_index; i < fragments_out.size(); ++i)
+        {
+            fragments_out[i].heat += heat_energy * heatWeight(fragments_out[i]) / total_weight;
+        }
     }
 }
 
@@ -1219,6 +1291,8 @@ static inline void populateSpawnedBodyProperties(GravitationalBody& grav_body, c
     grav_body.isGravStar = false;
     grav_body.isMoon = false;
     grav_body.isPlanet = true; // Default for now until I implement procedural texture generation.
+
+    applySpawnMaterial(spawn_settings, grav_body);
 }
 
 bool PhysicsSystem::makeSpawnPreviewBody(const SpawnProperties& spawn_aim, const SpawnSettings& spawn_settings,

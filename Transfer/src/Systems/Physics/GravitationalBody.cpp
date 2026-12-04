@@ -13,7 +13,7 @@ UnifiedBodyVertex GravitationalBody::toUnifiedVertex() const
     float logMag = static_cast<float>(std::log10(std::max(1.0, std::abs(mass))));
     v.logMass = (mass < 0) ? -logMag : logMag;
 
-    v.temperature = static_cast<float>(temperature);
+    v.temperature = static_cast<float>(temperatureFromHeat(material, heat));
     v.charge = 0.0f; // Placeholder
 
     // Pack flags
@@ -50,6 +50,7 @@ UnifiedBodyVertex GravitationalBody::toUnifiedVertex() const
         f |= (1 << 14);
     if (isPreview)
         f |= (1 << 15);
+    f |= packMatter(material, phase) << VERTEX_MATTER_SHIFT;
 
     v.flags = f;
 

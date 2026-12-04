@@ -4,6 +4,7 @@
 
 // Custom Imports
 #include "DynamoEngine/Math/Vector2.hpp"
+#include "Systems/Physics/Materials.hpp"
 #include "Systems/Rendering/GPUTypes.hpp"
 
 // Standard Library Imports
@@ -24,7 +25,7 @@ struct GravitationalBody
     double mass = 0.0;                                    // Mass of Gravitational Body
     double invMass = 0.0;                                 // Inverse mass of grav body
     double radius = 0.0;                                  // Radius of Gravitational Body (units TBD)
-    double temperature = 0.0;                             // Kelvin
+    double heat = 0.0; // J/kg counted from 0 K: temperature and phase follow from it (Materials.hpp)
 
     // Top-level type flags
     bool isMacro = false;    // Is body with macro-particle and macro-macro gravitational
@@ -57,14 +58,20 @@ struct GravitationalBody
                          // purposes, maybe toggle visibility off
     // Control flag to send to cleanup function
     bool isTransient = false; // for bodies that are bounce artifacts of collisions
+    // These three and isFused fill padding the struct already had (the static_assert below)
+    Material material = Material::Rock;
+    Phase phase = Phase::Solid;
+    bool hasThermodynamics = false; // impacts heat it, touching bodies share heat, it cools to space
     Uint32 lifetime = 0;
     bool isMarkedForDeletion = false;
     bool isMarkedForPromotion = false; // particle has grown large enough via accretion to become a macro body
+    bool isFused = false; // froze from a liquid: sticks to fused neighbors of its material, and can promote with them
 
     int macroIdentifier = -1; // Defaults to -1 until manually instantiated with helper call. Particles receive the
                               // macroID of their parent body
     UnifiedBodyVertex toUnifiedVertex() const;
 };
+static_assert(sizeof(GravitationalBody) == 144, "GravitationalBody grew: every byte slows the debris pair pass");
 
 // --------- I/O OPERATOR OVERLOAD --------- //
 // Print overloader operator to print full information of a given gravitational
@@ -75,7 +82,11 @@ inline std::ostream& operator<<(std::ostream& os, const GravitationalBody& b)
        << "\n --- State: ---"
        << "\nposition = " << b.position << "\nprevPosition = " << b.previousPosition << "\nvelocity = " << b.velocity
        << "\nnetForce = " << b.netForce << "\nprevForce = " << b.prevForce << "\nmass = " << b.mass
-       << "\nradius = " << b.radius << "\ntemperature = " << b.temperature
+       << "\nradius = " << b.radius << "\nheat = " << b.heat
+       << "\ntemperature = " << temperatureFromHeat(b.material, b.heat)
+       << "\nmaterial = " << materialProperties(b.material).name << "\nphase = " << phaseName(b.phase)
+       << "\nhasThermodynamics = " << std::boolalpha << b.hasThermodynamics << "\nisFused = " << std::boolalpha
+       << b.isFused
 
        << "\n --- Type Classification: ---"
        << "\nisMacro = " << std::boolalpha << b.isMacro << "\nisParticle = " << std::boolalpha << b.isParticle

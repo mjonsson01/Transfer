@@ -723,6 +723,21 @@ step = walkthrough, starting with the tracer class header.**
   [BOTH REVERTED, Marco: 'we are getting carried away fixing a fluid case that is not the typical use case'. Kept:
   the thread pool, ELASTIC_RESTITUTION 0.96 (his value). Next: discuss general fluid-solver options; the target is
   planet collisions of mixed sizes/masses at much higher particle density so they look liquid.]
+- **PhysicsDensityUpgrades closed (Marco committed `1a0829c` and pushed):** thread pool (PHYSICS_HELPER_THREADS 3),
+  ELASTIC_RESTITUTION 0.96, regenerated determinism reference. Still open: Marco runs
+  `Scripts\Windows\CheckDeterminism.bat`; `scorecard_baseline.txt` is stale (0.96 made the compacted fluid collision
+  case at 25.6k slower, 11.6 -> 19 ms).
+- **Materials, heat and phases (2026-12-03, branch ParticleHydroDynamicsAttempt): IMPLEMENTED, uncommitted.** Plan
+  and "As built" differences: Notes/MATERIALS_AND_HEAT_PLAN.md. New files Materials.hpp/.cpp (table, heat bands,
+  phase rules), MaterialPhysics.hpp/.cpp (fluid forces, conduction, cooling, promotion), Tests/Game/Test_Materials.cpp
+  (8 tests, in TransferTests), Notes/drafts/Harnesses/thermal_harness.cpp. Engine: UIDropdown can open upward.
+  Determinism: heat and phase are in the checksum, scene 7 added, Mac reference regenerated with Marco's
+  ELASTIC_RESTITUTION 0.98 (rerun `CheckDeterminism.sh update` if he changes it). Verified: identity gate (default
+  path bit-identical to a HEAD build with the same constants), 182/182 tests, same results with 0 or 3 helper
+  threads. Bounce heating was removed (resting pile gate failed at ~62 K; shatter and accretion heat only). Open:
+  Windows `CheckDeterminism.bat`; Marco judges the look (spawn panel, visor beside the profiler, colors, liquids and
+  gases); tuning candidates IMPACT_HEAT_SHARE (3000 px/s Rock planets reach only 1400 K), viscosity, cohesion,
+  GAS_PRESSURE_PER_KELVIN.
 - **NEXT SESSION (Marco, 2026-11-30): at least a second physics thread, aiming for 100k particles at 1x speed.** This
   branch (PhysicsDensityUpgrades) is ONLY for density work. Candidates already on the list: staggered/pipelined
   threads (PHYSICS_REQUIREMENTS.md "To build / try") and cell coloring. Determinism across Mac/Windows still rules:

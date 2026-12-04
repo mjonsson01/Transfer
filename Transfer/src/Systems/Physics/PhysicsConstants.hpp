@@ -37,7 +37,7 @@ constexpr double GRAVITATIONAL_CONSTANT = 1.0;
 // Collision Behavior Management constants
 constexpr double MIN_BODY_BODY_ACCRETION_THRESHOLD_RATIO = 10.0;     // 10x mass ratio allows for accretion
 constexpr double MIN_BODY_PARTICLE_ACCRETION_THRESHOLD_RATIO = 10.0; // 10x mass ratio allows for accretion
-constexpr double ELASTIC_RESTITUTION = 0.96; // one value for every bounce until materials have their own
+constexpr double ELASTIC_RESTITUTION = 0.98; // one value for every bounce until materials have their own
 constexpr double MUTUAL_SHATTER_MASS_RATIO_THRESHOLD = 10.0; // below this heavy/light ratio, both bodies shatter
 constexpr double MAX_ACCRETION_COLLISION_SPEED = 160000.0;   // in px/s (in world space) need to rescale later to m/s
 constexpr double MIN_SHATTER_SPEED = 400.0;                  // in px/s (in world space) need to rescale later to m/s
@@ -48,6 +48,23 @@ constexpr double SHIP_RESTITUTION = 0.2;
 // The share of its speed a body keeps when it bounces off a wall: a reflective world edge or the test scene's
 // collision box (1 = a perfect mirror)
 constexpr double WALL_RESTITUTION = 1.0;
+
+// --- Liquids and gases (Materials.hpp has each material's own viscosity and cohesion) ---
+constexpr double FLUID_REACH = 1.25;             // fluid forces reach this many times the touching distance
+constexpr double LIQUID_RESTITUTION = 0.1;       // true restitution of contacts with a liquid
+constexpr double GAS_RESTITUTION = 0.0;          // true restitution of contacts with a gas
+constexpr double SLUSH_VISCOSITY = 0.5;          // viscosity of a liquid about to freeze, and of fused particles
+constexpr double GAS_VISCOSITY = 0.01;           // viscosity between gas particles
+constexpr double GAS_PRESSURE_PER_KELVIN = 10.0; // px/s^2 of push per K between two gas particles on top of each other
+
+// --- Heat and phases (thermodynamics on) ---
+constexpr double SPACE_TEMPERATURE = 3.0;          // K that bodies cool toward
+constexpr double COOLING_SECONDS_PER_RADIUS = 8.0; // cooling time (losing ~63% of the gap to space) per px of radius
+constexpr double CONDUCTION_SHARE_PER_TICK = 0.02; // how far two touching bodies move toward one temperature per tick
+constexpr double IMPACT_HEAT_SHARE = 0.5;          // share of a shattering impact's energy that becomes heat
+constexpr double IMPACT_HEAT_FAR_SIDE_SHARE = 0.1; // heat per kg on a shattered body's far side, vs the impact point
+constexpr uint32_t PROMOTION_MIN_PARTICLES = 50;   // smallest fused group that becomes a solid body
+constexpr uint64_t PROMOTION_INTERVAL_TICKS = 60;  // how often promotion looks for fused groups
 
 // Inactive for now, used if we reenable particle particle accretion and promotion
 constexpr double MIN_PARTICLE_PARTICLE_ACCRETION_THRESHOLD_RATIO = 8.0;
