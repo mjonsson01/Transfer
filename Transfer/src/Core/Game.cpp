@@ -3,6 +3,7 @@
 // Custom Imports
 #include "Core/Game.hpp"
 
+#include "Scenes/LagrangeDemo.hpp"
 #include "Scenes/TransferScenes.hpp"
 
 // Standard Library Imports
@@ -42,6 +43,11 @@ void Game::startGame()
     m_game_state.setPlaying(true);
     m_game_state.getUniverseStateMutable().has_ship = RUN_GAME_WITH_PLAYER_SHIP;
     setUpWorldEdges();
+    if (START_WITH_LAGRANGE_DEMO)
+    {
+        addLagrangeDemo(m_game_state.getUniverseStateMutable());
+        m_ui_state.setIsPlanning(true); // start with time stopped, to look at it
+    }
 
     // Default to starting in the level scene since other scenes are not
     // implemented yet.

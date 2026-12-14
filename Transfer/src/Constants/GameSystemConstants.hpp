@@ -46,6 +46,8 @@ constexpr int STAR_NUM = 100000;
 constexpr bool VIEW_DEBUG = false;
 // Whether the player's ship is in the universe when the game starts (off for now, while other systems are ironed out)
 constexpr bool RUN_GAME_WITH_PLAYER_SHIP = false;
+// Demo: start with a sun, a moon and a small planet at the moon's L4 point, in planning mode (Scenes/LagrangeDemo)
+constexpr bool START_WITH_LAGRANGE_DEMO = true;
 
 // Spawn presets on the number keys 1 to SPAWN_PRESET_COUNT: tap to load one, hold this long to save over it
 constexpr int SPAWN_PRESET_COUNT = 4;

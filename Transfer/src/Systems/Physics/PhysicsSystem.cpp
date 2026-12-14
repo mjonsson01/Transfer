@@ -94,7 +94,7 @@ void PhysicsSystem::integrateUniversePhysics(UniverseState& universe_state, Debr
     integrateStep(universe_state, BodyGroup::PlanetsAndShip, PHYSICS_TIME_STEP, debris_contacts);
 
     // The debris: DEBRIS_SUBSTEPS shorter steps of the same algorithm. Drawing interpolates over the whole tick, so
-    // previous_position goes back to where each particle started it (its steps leave it at the last step's start).
+    // previous_position goes back to where each particle started before any of the integration takes place.
     std::vector<GravitationalBody>& particles = universe_state.particles;
     m_debris_tick_start_positions.resize(particles.size());
     for (size_t i = 0; i < particles.size(); ++i)
