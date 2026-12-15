@@ -7,6 +7,7 @@ REM   ThirdParty\SDL3, ThirdParty\SDL3_ttf  SDL's prebuilt Visual C++ dev packag
 REM                                         TidyEngine.bat look for SDL here and nowhere else)
 REM   ThirdParty\ShaderCross                the HLSL shader compiler MakeTransfer.bat uses. It has no prebuilt
 REM                                         releases, so it's built from source: the FIRST run takes a while.
+REM   ThirdParty\nlohmann_json              the JSON library (one header, nothing to build) for level files
 REM Needs: Visual Studio 2022 (or its Build Tools) with C++, CMake, git, Python 3. curl/tar come with Windows.
 REM (macOS equivalent: Scripts/Apple/SetupDependencies.sh)
 setlocal
@@ -28,6 +29,10 @@ set "SDL3_TTF_SHA256=67805C5BABFC49CA0C56882DC9B8CABBCDD1E6F9EDDE10DDAC91DDB38F3
 REM SDL_shadercross has no releases, so it's pinned to a git commit. A commit hash names its exact contents
 REM (and, through the submodule pointers stored in it, the exact DirectXShaderCompiler/SPIRV sources too).
 set "SHADERCROSS_COMMIT=1ff05bec573988a98ef9e0260b4da44f512b8367"
+REM nlohmann/json is pinned to the commit of its release tag (look it up with
+REM   git ls-remote https://github.com/nlohmann/json.git refs/tags/vX.Y.Z*   and take the line ending in ^{} )
+set "NLOHMANN_JSON_VERSION=3.12.0"
+set "NLOHMANN_JSON_COMMIT=55f93686c01528224f448c19128836e7df245f72"
 
 REM --- Tools ---
 REM A missing tool jumps OUT of the loop to :missingTool: an "exit /b 1" inside a for loop can lose its exit code.
@@ -46,6 +51,8 @@ if errorlevel 1 exit /b 1
 call :installPackage SDL3_ttf SDL_ttf %SDL3_TTF_VERSION% %SDL3_TTF_SHA256%
 if errorlevel 1 exit /b 1
 call :installShaderCross
+if errorlevel 1 exit /b 1
+call :installNlohmannJson
 if errorlevel 1 exit /b 1
 
 echo.
@@ -219,4 +226,48 @@ if errorlevel 1 (
 REM Windows looks for DLLs next to the .exe: shadercross also needs SDL3.dll, which isn't part of its install
 copy /y "%THIRD_PARTY_DIR%\SDL3\lib\x64\SDL3.dll" "%INSTALL_DIR%\bin\" >nul
 >"%INSTALL_DIR%\VERSION.txt" echo %SHADERCROSS_COMMIT%
+exit /b 0
+
+
+REM =====================================================================================================
+REM installNlohmannJson
+REM   Fetches nlohmann/json at NLOHMANN_JSON_COMMIT and copies its single header and license file to
+REM   ThirdParty\nlohmann_json\ (a header-only library: nothing to build). VERSION.txt records the commit.
+REM =====================================================================================================
+:installNlohmannJson
+set "INSTALL_DIR=%THIRD_PARTY_DIR%\nlohmann_json"
+set "SOURCE_DIR=%THIRD_PARTY_DIR%\_src\nlohmann_json"
+
+set "INSTALLED_VERSION="
+if exist "%INSTALL_DIR%\VERSION.txt" set /p INSTALLED_VERSION=<"%INSTALL_DIR%\VERSION.txt"
+if "%INSTALLED_VERSION%"=="%NLOHMANN_JSON_COMMIT%" (
+    echo nlohmann_json %NLOHMANN_JSON_VERSION% already installed.
+    exit /b 0
+)
+
+echo Downloading nlohmann_json %NLOHMANN_JSON_VERSION% ...
+if exist "%SOURCE_DIR%" rmdir /s /q "%SOURCE_DIR%"
+mkdir "%SOURCE_DIR%"
+git -C "%SOURCE_DIR%" init --quiet
+git -C "%SOURCE_DIR%" remote add origin https://github.com/nlohmann/json.git
+git -C "%SOURCE_DIR%" fetch --quiet --depth 1 origin %NLOHMANN_JSON_COMMIT%
+if errorlevel 1 (
+    echo Fetching nlohmann_json failed.
+    exit /b 1
+)
+git -C "%SOURCE_DIR%" checkout --quiet FETCH_HEAD
+
+if exist "%INSTALL_DIR%" rmdir /s /q "%INSTALL_DIR%"
+mkdir "%INSTALL_DIR%\include\nlohmann"
+copy /y "%SOURCE_DIR%\single_include\nlohmann\json.hpp" "%INSTALL_DIR%\include\nlohmann\" >nul
+if errorlevel 1 (
+    echo Copying json.hpp failed.
+    exit /b 1
+)
+copy /y "%SOURCE_DIR%\LICENSE.MIT" "%INSTALL_DIR%\" >nul
+>"%INSTALL_DIR%\VERSION.txt" echo %NLOHMANN_JSON_COMMIT%
+rmdir /s /q "%SOURCE_DIR%"
+rmdir "%THIRD_PARTY_DIR%\_src" 2>nul
+
+echo nlohmann_json %NLOHMANN_JSON_VERSION% installed.
 exit /b 0

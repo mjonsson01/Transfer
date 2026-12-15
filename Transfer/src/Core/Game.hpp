@@ -55,6 +55,9 @@ class Game
     void publishPhysicsProfilerReport();
     // Sets the universe's world edges to the star field's extent (no walls: the normal game)
     void setUpWorldEdges();
+    // The pause menu's level file controls: refreshes the importable files when the pause menu opens, writes the
+    // universe to Transfer Levels/Exports/ for Export Level, and loads the chosen file for Import Level
+    void handleLevelFiles();
 
   private:
     // Systems and State
@@ -95,6 +98,7 @@ class Game
     int m_most_ticks_in_a_frame = 0;
     int m_frames_behind_in_window = 0; // frames for which the physics thread dropped owed game time
     std::string m_ticks_line = "Ticks/frame: -";
+    bool m_was_in_pause_menu = false; // last frame's scene (handleLevelFiles notices the pause menu opening)
     // When the universe in m_game_state was published (for interpolating between its last two positions)
     Uint64 m_universe_publish_time = 0;
     // The physics thread's latest F5 report (it arrives with a universe)

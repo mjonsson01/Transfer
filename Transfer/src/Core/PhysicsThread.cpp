@@ -68,6 +68,17 @@ void PhysicsThread::queueSpawnCommands(const PlayerInput& input, const SpawnSett
     m_wake.notify_one();
 }
 
+void PhysicsThread::loadUniverse(const UniverseState& loaded_universe)
+{
+    // Runs later on the physics thread (which owns m_physics: hence `this`), with its own copy of the universe
+    queueUniverseEdit(
+        [this, loaded_universe](UniverseState& live_universe)
+        {
+            live_universe = loaded_universe;
+            m_physics.prepareLoadedUniverse(live_universe);
+        });
+}
+
 void PhysicsThread::queueUniverseEdit(std::function<void(UniverseState&)> edit)
 {
     Command command;

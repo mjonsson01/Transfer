@@ -78,6 +78,8 @@ class PhysicsThread
     void queueSpawnCommands(const PlayerInput& input, const SpawnSettings& settings);
     // Any other change to the universe (e.g. the test scene adding its collision box), applied between two ticks
     void queueUniverseEdit(std::function<void(UniverseState&)> edit);
+    // Replaces the whole live universe (an imported level) between two ticks, and gets the physics ready to run it
+    void loadUniverse(const UniverseState& loaded_universe);
 
     // If a newer universe was published since the last call: swaps it into `presented` (which the physics thread then
     // reuses as a spare buffer), fills `handoff_out` and returns true. Otherwise leaves both alone and returns false.

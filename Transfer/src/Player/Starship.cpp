@@ -94,6 +94,19 @@ void Starship::adjustThrottle(int direction, double seconds)
     m_thrust_acceleration = getPointingVector() * (m_throttle * THRUST_ACCELERATION);
 }
 
+void Starship::placeAt(const DynamoEngine::Vector2D& top_left_position, const DynamoEngine::Vector2D& velocity,
+                       double rotation, double throttle)
+{
+    m_position = top_left_position;
+    m_prev_position = top_left_position;
+    m_velocity = velocity;
+    m_rotation = rotation;
+    m_throttle = throttle;
+    m_acceleration = {};
+    m_last_impact_energy = 0.0;
+    adjustThrottle(0, 0.0); // moves the throttle by nothing: only clamps it and sets the matching thrust
+}
+
 void Starship::applyRotation(const ShipControls& controls)
 {
     const double turn_speed = 0.05;

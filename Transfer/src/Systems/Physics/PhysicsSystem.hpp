@@ -57,6 +57,9 @@ class PhysicsSystem
     // Planning mode stops time, but W/S still set up the burn: moves the ship's throttle in REAL time (frame_seconds)
     void adjustThrottleWhilePlanning(UniverseState& universe_state, const ShipControls& ship_controls,
                                      float frame_seconds);
+    // For a just-loaded level: computes its forces and restarts the debris sort / sweep rhythm, so a level plays out the
+    // same every time it's loaded, however long the game ran before
+    void prepareLoadedUniverse(UniverseState& universe_state);
     // Once per FRAME (not per tick). Planning mode: handles the I request, wipes the lines when the universe was
     // edited, and grows them. Outside planning mode: clears them. Defined in Systems/Physics/TrajectoryPrediction.cpp
     // `player_input` gives the I request and the spawn being aimed (for the placement preview)

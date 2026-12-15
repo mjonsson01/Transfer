@@ -1143,6 +1143,23 @@ void PhysicsSystem::substituteWithParticlesFromImpact(GravitationalBody& origina
 
 // --------- GRAVITY --------- //
 
+void PhysicsSystem::prepareLoadedUniverse(UniverseState& universe_state)
+{
+    m_ticks_since_debris_sort = 0;
+    m_sweep_debris_backward = false;
+
+    // The forces the next tick's first half kick expects. recomputeForces ADDS to net_force, so start from zero.
+    for (GravitationalBody& body : universe_state.macro_bodies)
+    {
+        body.net_force = {0.0, 0.0};
+    }
+    for (GravitationalBody& particle : universe_state.particles)
+    {
+        particle.net_force = {0.0, 0.0};
+    }
+    recomputeForces(universe_state, BodyGroup::All); // the ship's gravity too
+}
+
 void PhysicsSystem::recomputeForces(UniverseState& universe_state, BodyGroup group)
 {
     if (includesPlanetsAndShip(group))

@@ -99,6 +99,19 @@ class UIState
     // The pause menu's Quit button asks; InputSystem shuts the game down next frame
     void requestQuit() { m_quit_requested = true; }
     bool getQuitRequested() const { return m_quit_requested; }
+    // The pause menu's Export Level / Import Level buttons ask; Game::handleLevelFiles takes the request next frame
+    void requestLevelExport() { m_level_export_requested = true; }
+    void requestLevelImport() { m_level_import_requested = true; }
+    bool takeLevelExportRequest();
+    bool takeLevelImportRequest();
+    // The files in Transfer Levels/Imports/ (Game lists them when the pause menu opens). < and > step through them,
+    // wrapping around; getSelectedImportFile is "" when there are none.
+    void setImportFileNames(const std::vector<std::string>& names);
+    void stepImportFile(int step);
+    std::string getSelectedImportFile() const;
+    // One line under those buttons: how the last export or import went
+    const std::string& getLevelFileStatus() const { return m_level_file_status; }
+    void setLevelFileStatus(const std::string& status) { m_level_file_status = status; }
 
   private:
     double m_simulation_speed = 1.0;
@@ -121,6 +134,11 @@ class UIState
     std::queue<std::string> m_pending_sound_effects;
 
     bool m_quit_requested = false;
+    bool m_level_export_requested = false;
+    bool m_level_import_requested = false;
+    std::vector<std::string> m_import_file_names;
+    int m_selected_import_file = 0;
+    std::string m_level_file_status;
     bool m_show_trajectory_time_marks = true;
     ProfilerOverlay m_profiler_overlay = ProfilerOverlay::Off;
     std::vector<std::string> m_frame_profiler_lines;

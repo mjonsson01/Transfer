@@ -6,6 +6,7 @@
 #   ThirdParty/SDL3, ThirdParty/SDL3_ttf  SDL itself (CMakeLists.txt and TidyEngine.sh look for SDL here and
 #                                         nowhere else, the same as on Windows)
 #   ThirdParty/ShaderCross                the HLSL shader compiler MakeTransfer.sh uses
+#   ThirdParty/nlohmann_json              the JSON library (one header, nothing to build) for level files
 # Needs: Xcode Command Line Tools (clang, git, python3: `xcode-select --install`) and CMake (`brew install cmake`).
 # (Windows equivalent: Scripts\Windows\SetupDependencies.bat)
 set -eEuo pipefail
@@ -26,6 +27,8 @@ SDL3_COMMIT="fa2c02bb6e21974a89ea9824bc53c9932abe5f9c"         # tag release-3.4
 SDL3_TTF_VERSION="3.2.2"
 SDL3_TTF_COMMIT="a1ce3670aec736ecbf0936c43f2f0cc53aa61e5b"     # tag release-3.2.2
 SHADERCROSS_COMMIT="1ff05bec573988a98ef9e0260b4da44f512b8367"  # no releases exist; main as of 2026-09-03
+NLOHMANN_JSON_VERSION="3.12.0"
+NLOHMANN_JSON_COMMIT="55f93686c01528224f448c19128836e7df245f72" # tag v3.12.0
 
 # --- Tools ---
 for tool in git cmake clang python3; do
@@ -108,6 +111,22 @@ install_from_git ShaderCross https://github.com/libsdl-org/SDL_shadercross.git "
     -DSDL3_DIR="$THIRD_PARTY_DIR/SDL3/lib/cmake/SDL3" -DSDLSHADERCROSS_VENDORED=ON -DSDLSHADERCROSS_INSTALL=ON \
     -DSDLSHADERCROSS_STATIC=OFF -DCMAKE_INSTALL_RPATH="@executable_path/../lib"
 cp -P "$THIRD_PARTY_DIR"/SDL3/lib/libSDL3*.dylib "$THIRD_PARTY_DIR/ShaderCross/lib/"
+
+# --- nlohmann/json: a single header, so it's copied, not built. Its license file comes along. ---
+JSON_DIR="$THIRD_PARTY_DIR/nlohmann_json"
+if [[ -f "$JSON_DIR/VERSION.txt" && "$(cat "$JSON_DIR/VERSION.txt")" == "$NLOHMANN_JSON_COMMIT" ]]; then
+    echo "nlohmann_json already installed."
+else
+    echo "Downloading nlohmann_json $NLOHMANN_JSON_VERSION ($NLOHMANN_JSON_COMMIT)..."
+    fetch_at_commit https://github.com/nlohmann/json.git "$NLOHMANN_JSON_COMMIT" "$SOURCE_ROOT/nlohmann_json"
+    rm -rf "$JSON_DIR"
+    mkdir -p "$JSON_DIR/include/nlohmann"
+    cp "$SOURCE_ROOT/nlohmann_json/single_include/nlohmann/json.hpp" "$JSON_DIR/include/nlohmann/"
+    cp "$SOURCE_ROOT/nlohmann_json/LICENSE.MIT" "$JSON_DIR/"
+    echo "$NLOHMANN_JSON_COMMIT" > "$JSON_DIR/VERSION.txt"
+    rm -rf "$SOURCE_ROOT/nlohmann_json"
+    echo "nlohmann_json installed."
+fi
 
 rm -rf "$SOURCE_ROOT"
 echo

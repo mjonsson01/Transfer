@@ -70,6 +70,16 @@ class Starship
     // world point gives that point one tick ago, which the renderer needs to interpolate it smoothly.
     DynamoEngine::Vector2D movementThisTick() const { return m_position - m_prev_position; }
 
+    // --- Level files (Levels/LevelFile) ---
+    // The top-left corner of the ship's square (center() is this + halfSize() on both axes)
+    DynamoEngine::Vector2D position() const { return m_position; }
+    // Radians; 0 = nose pointing up
+    double rotation() const { return m_rotation; }
+    // Puts the ship somewhere at rest this tick (no impact, thrust matching the throttle). Gravity is left at zero:
+    // PhysicsSystem::prepareLoadedUniverse sets it.
+    void placeAt(const DynamoEngine::Vector2D& top_left_position, const DynamoEngine::Vector2D& velocity,
+                 double rotation, double throttle);
+
   private:
     // Turns an offset from the ship's center by the ship's rotation. The sprite and the hitbox both use this,
     // so they can never disagree about which way the ship is facing.
