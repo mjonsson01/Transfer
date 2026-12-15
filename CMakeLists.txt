@@ -277,6 +277,7 @@ if(TRANSFER_BUILD_TESTS)
         target_sources(TransferTests PRIVATE
             "${CMAKE_SOURCE_DIR}/Transfer/src/Levels/LevelFile.cpp"
             "${CMAKE_SOURCE_DIR}/Transfer/src/Player/Starship.cpp"
+            "${CMAKE_SOURCE_DIR}/Transfer/src/Systems/Rendering/StarLayers.cpp"
         )
         target_include_directories(TransferTests SYSTEM PRIVATE "${TRANSFER_NLOHMANN_JSON_INCLUDE_DIR}")
 

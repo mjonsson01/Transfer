@@ -56,7 +56,6 @@ void zoomAroundCursor(CameraState& camera_state, float scroll, DynamoEngine::Vec
 
     camera_state.offset = mouse_position / camera_state.zoom - world_under_cursor;
 }
-// The stars follow in keepViewInsideWorld (parallax), so zoom and pan only move the world camera
 void panCamera(CameraState& camera_state, DynamoEngine::Vector2D screen_delta)
 {
     camera_state.offset += screen_delta / camera_state.zoom;

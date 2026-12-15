@@ -66,6 +66,8 @@ RenderSystem::RenderSystem(GameState& game_state)
     m_ui_font_regular = TTF_OpenFont(Utilities::getResourcePath("Fonts/SpaceMono-Regular.ttf").c_str(), UI_FONT_SIZE);
 
     createUnifiedBodyGPUBufferAndPipeline();
+    createTwinklingStarField(game_state.getCameraState().max_display_width,
+                             game_state.getCameraState().max_display_height); // before its buffers: sets their size
     createTwinklingStarGPUBufferAndPipeline();
     createVelocityVectorGPUBufferAndPipeline();
     createUIGPUBufferAndPipeline();
@@ -75,8 +77,6 @@ RenderSystem::RenderSystem(GameState& game_state)
     createStarshipGPUBufferAndPipeline();
     createDebugLineGPUBufferAndPipeline();
     createTrajectoryLineBuffersAndPipeline();
-    createTwinklingStarField(game_state.getCameraState().max_display_width,
-                             game_state.getCameraState().max_display_height);
     if (m_gpu)
     {
         SDL_GPUCommandBuffer* init_cmd_buf = SDL_AcquireGPUCommandBuffer(m_gpu);
@@ -979,19 +979,18 @@ void RenderSystem::createUnifiedBodyGPUBufferAndPipeline()
 void RenderSystem::createTwinklingStarGPUBufferAndPipeline()
 {
 
-    SDL_GPUBufferCreateInfo vb_info = {.usage = SDL_GPU_BUFFERUSAGE_VERTEX,
-                                       .size = STAR_NUM * sizeof(TwinklingStarVertex)};
+    const uint32_t star_bytes = (uint32_t)(m_star_field.stars.size() * sizeof(TwinklingStarVertex));
+    SDL_GPUBufferCreateInfo vb_info = {.usage = SDL_GPU_BUFFERUSAGE_VERTEX, .size = star_bytes};
     m_twinkling_star_vertex_buffer = SDL_CreateGPUBuffer(m_gpu, &vb_info);
 
-    SDL_GPUTransferBufferCreateInfo tb_info = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-                                               .size = STAR_NUM * sizeof(TwinklingStarVertex)};
+    SDL_GPUTransferBufferCreateInfo tb_info = {.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = star_bytes};
 
     m_twinkling_star_transfer_buffer = SDL_CreateGPUTransferBuffer(m_gpu, &tb_info);
 
     SDL_GPUShader* vert_shader = loadShader(m_gpu, "Shaders/TwinklingStar.vert", 0, 1);
     SDL_GPUShader* frag_shader = loadShader(m_gpu, "Shaders/TwinklingStar.frag", 0, 1);
 
-    SDL_GPUVertexAttribute vertex_attributes[5];
+    SDL_GPUVertexAttribute vertex_attributes[7];
 
     // Position
     vertex_attributes[0].location = 0;
@@ -1019,6 +1018,16 @@ void RenderSystem::createTwinklingStarGPUBufferAndPipeline()
     vertex_attributes[4].offset = offsetof(TwinklingStarVertex, seed);
     vertex_attributes[4].buffer_slot = 0;
 
+    vertex_attributes[5].location = 5;
+    vertex_attributes[5].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT;
+    vertex_attributes[5].offset = offsetof(TwinklingStarVertex, temperature);
+    vertex_attributes[5].buffer_slot = 0;
+
+    vertex_attributes[6].location = 6;
+    vertex_attributes[6].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT;
+    vertex_attributes[6].offset = offsetof(TwinklingStarVertex, appear_share);
+    vertex_attributes[6].buffer_slot = 0;
+
     SDL_GPUGraphicsPipelineCreateInfo pipeline_info = {};
     pipeline_info.target_info.num_color_targets = 1;
 
@@ -1043,7 +1052,7 @@ void RenderSystem::createTwinklingStarGPUBufferAndPipeline()
     pipeline_info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
 
     pipeline_info.vertex_input_state.vertex_attributes = vertex_attributes;
-    pipeline_info.vertex_input_state.num_vertex_attributes = 5;
+    pipeline_info.vertex_input_state.num_vertex_attributes = 7;
 
     SDL_GPUVertexBufferDescription vbo_desc = {
         .slot = 0, .pitch = sizeof(TwinklingStarVertex), .input_rate = SDL_GPU_VERTEXINPUTRATE_INSTANCE};
@@ -1056,37 +1065,9 @@ void RenderSystem::createTwinklingStarGPUBufferAndPipeline()
     SDL_ReleaseGPUShader(m_gpu, frag_shader);
 }
 
-void RenderSystem::createTwinklingStarField(float field_max_width, float field_max_height)
+void RenderSystem::createTwinklingStarField(float display_width, float display_height)
 {
-    m_twinkling_star_vertices.clear();
-    m_twinkling_star_vertices.reserve(STAR_NUM);
-
-    std::mt19937 rng(12345);
-
-    double field_width = field_max_width / MIN_ZOOM;
-    double field_height = field_max_height / MIN_ZOOM;
-    double margin_x = (field_width - SCREEN_WIDTH) / 2.0;
-    double margin_y = (field_height - SCREEN_HEIGHT) / 2.0;
-    std::uniform_real_distribution<float> pos_x((float)(-margin_x), (float)(SCREEN_WIDTH + margin_x));
-    std::uniform_real_distribution<float> pos_y((float)(-margin_y), (float)(SCREEN_HEIGHT + margin_y));
-
-    std::uniform_real_distribution<float> radius_dist(8.0f, 24.0f);
-
-    std::uniform_real_distribution<float> alpha_dist(0.3f, 1.0f);
-
-    std::uniform_real_distribution<float> twinkle_dist(0.25f, 2.5f);
-
-    for (uint32_t i = 0; i < STAR_NUM; i++)
-    {
-        TwinklingStarVertex star;
-        star.x = pos_x(rng);
-        star.y = pos_y(rng);
-        star.radius = radius_dist(rng);
-        star.alpha = alpha_dist(rng);
-        star.twinkle_speed = twinkle_dist(rng);
-        star.seed = rng();
-        m_twinkling_star_vertices.push_back(star);
-    }
+    m_star_field = makeStarField(display_width, display_height);
 }
 
 void RenderSystem::uploadTwinklingStarField(SDL_GPUCommandBuffer* cmdbuf)
@@ -1094,7 +1075,7 @@ void RenderSystem::uploadTwinklingStarField(SDL_GPUCommandBuffer* cmdbuf)
 
     void* map = SDL_MapGPUTransferBuffer(m_gpu, m_twinkling_star_transfer_buffer, true);
 
-    SDL_memcpy(map, m_twinkling_star_vertices.data(), m_twinkling_star_vertices.size() * sizeof(TwinklingStarVertex));
+    SDL_memcpy(map, m_star_field.stars.data(), m_star_field.stars.size() * sizeof(TwinklingStarVertex));
 
     SDL_UnmapGPUTransferBuffer(m_gpu, m_twinkling_star_transfer_buffer);
 
@@ -1104,7 +1085,7 @@ void RenderSystem::uploadTwinklingStarField(SDL_GPUCommandBuffer* cmdbuf)
 
     SDL_GPUBufferRegion dst = {.buffer = m_twinkling_star_vertex_buffer,
                                .offset = 0,
-                               .size = (uint32_t)(m_twinkling_star_vertices.size() * sizeof(TwinklingStarVertex))};
+                               .size = (uint32_t)(m_star_field.stars.size() * sizeof(TwinklingStarVertex))};
 
     SDL_UploadToGPUBuffer(copy_pass, &src, &dst, true);
 
@@ -1114,17 +1095,57 @@ void RenderSystem::uploadTwinklingStarField(SDL_GPUCommandBuffer* cmdbuf)
 void RenderSystem::renderTwinklingStarField(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmdbuf,
                                             const CameraState& camera_state)
 {
+    // How far the world camera moved since the last frame (world units). The layers follow it by their depth.
+    const DynamoEngine::Vector2D world_view_center = {
+        camera_state.window_width / (2.0 * camera_state.zoom) - camera_state.offset.x_val,
+        camera_state.window_height / (2.0 * camera_state.zoom) - camera_state.offset.y_val};
+    DynamoEngine::Vector2D world_center_move = {0.0, 0.0};
+    if (m_has_last_world_view_center)
+    {
+        world_center_move = world_view_center - m_last_world_view_center;
+    }
+    m_last_world_view_center = world_view_center;
+    m_has_last_world_view_center = true;
+
     SDL_BindGPUGraphicsPipeline(pass, m_twinkling_star_pipeline);
-
-    CameraConstants camera_constants = buildCameraConstants(camera_state, camera_state.twinkling_star_offset);
-
-    SDL_PushGPUVertexUniformData(cmdbuf, 0, &camera_constants, sizeof(camera_constants));
-
-    float elapsed_seconds = (float)SDL_GetTicks() / 1000.0f;
-    SDL_PushGPUFragmentUniformData(cmdbuf, 0, &elapsed_seconds, sizeof(elapsed_seconds));
     SDL_GPUBufferBinding vbo = {.buffer = m_twinkling_star_vertex_buffer, .offset = 0};
     SDL_BindGPUVertexBuffers(pass, 0, &vbo, 1);
-    SDL_DrawGPUPrimitives(pass, 6, STAR_NUM, 0, 0);
+    float pixel_density = SDL_GetWindowPixelDensity(m_window);
+    if (pixel_density <= 0.0f)
+    {
+        pixel_density = 1.0f; // SDL failed to say: assume a plain screen
+    }
+
+    for (int i = 0; i < STAR_LAYER_COUNT; i++)
+    {
+        const StarLayer& layer = m_star_field.layers[i];
+        const DynamoEngine::Vector2D tile = m_star_field.tiles[i];
+        m_star_layer_centers[i] =
+            moveStarLayerCenter(m_star_layer_centers[i], world_center_move, camera_state.zoom, layer, tile);
+        // Only the stars that have started to fade in are drawn: the layer's brightest come first
+        const double shown_share = starLayerShownShare(layer, camera_state.zoom);
+        const uint32_t stars_drawn = starsToDraw(m_star_field.star_count[i], shown_share);
+
+        StarLayerConstants layer_constants = {};
+        layer_constants.screen_width = camera_state.window_width;
+        layer_constants.screen_height = camera_state.window_height;
+        layer_constants.layer_zoom = (float)starLayerZoom(camera_state.zoom, layer.depth);
+        layer_constants.center_x = (float)m_star_layer_centers[i].x_val;
+        layer_constants.center_y = (float)m_star_layer_centers[i].y_val;
+        layer_constants.tile_width = (float)tile.x_val;
+        layer_constants.tile_height = (float)tile.y_val;
+        layer_constants.pixel_density = pixel_density;
+        layer_constants.shown_share = (float)shown_share;
+        layer_constants.star_fade_range = (float)STAR_FADE_RANGE;
+
+        StarFragmentConstants fragment_constants = {};
+        fragment_constants.elapsed_seconds = (float)SDL_GetTicks() / 1000.0f;
+        fragment_constants.view_mode = static_cast<uint32_t>(camera_state.visor_view);
+
+        SDL_PushGPUVertexUniformData(cmdbuf, 0, &layer_constants, sizeof(layer_constants));
+        SDL_PushGPUFragmentUniformData(cmdbuf, 0, &fragment_constants, sizeof(fragment_constants));
+        SDL_DrawGPUPrimitives(pass, 6, stars_drawn, 0, m_star_field.first_star[i]);
+    }
 }
 
 void RenderSystem::createVelocityVectorGPUBufferAndPipeline()

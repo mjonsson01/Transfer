@@ -28,6 +28,10 @@ struct TwinklingStarVertex
 
     float alpha;
     float twinkle_speed;
+    float temperature; // surface temperature (K): the star's color, and its mass in the mass view
+    // The layer's shown share (starLayerShownShare) where this star starts to fade in: small for bright stars, which
+    // are always there, bigger for faint ones, which show only closer in. Fully shown at STAR_FADE_RANGE times this.
+    float appear_share;
 
     uint32_t seed;
 };

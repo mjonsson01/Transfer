@@ -16,7 +16,7 @@ struct ColorKey
     std::vector<std::string> tick_labels;
 };
 
-// Must match temperatureColor in UnifiedGravBody.frag.hlsl: hand-placed stops from 3 K to 300,000 K, blended in
+// Must match temperatureColor in VisorColors.hlsli: hand-placed stops from 3 K to 300,000 K, blended in
 // log10(K), closer together from 300 K to 12,000 K. The ticks (10x apart) are evenly spaced on that log scale.
 const ColorKey TEMPERATURE_KEY = {
     .title = "Temperature (K)",
