@@ -31,7 +31,8 @@ if /i not "%1"=="nobuild" (
         exit /b 1
     )
     REM --config is required by multi-config generators (Visual Studio); single-config generators ignore it.
-    cmake --build %BUILD_DIR% --config %CONFIG% --target TransferGame
+    REM No --target: build everything, so the assets are copied next to the exe, as in MakeTransfer.
+    cmake --build %BUILD_DIR% --config %CONFIG%
     if errorlevel 1 (
         echo CheckDeterminism failed: build step.
         exit /b 1

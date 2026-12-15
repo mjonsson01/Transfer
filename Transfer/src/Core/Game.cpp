@@ -3,6 +3,8 @@
 // Custom Imports
 #include "Core/Game.hpp"
 
+#include "Levels/LevelFile.hpp"
+#include "Levels/LevelFolders.hpp"
 #include "Scenes/LagrangeDemo.hpp"
 #include "Scenes/TransferScenes.hpp"
 
@@ -118,8 +120,10 @@ void Game::run()
         Uint64 input_end = SDL_GetPerformanceCounter();
         m_profiler.record(m_profile.input, DynamoEngine::FrameProfiler::millisecondsBetween(input_start, input_end));
 
-        // 2. Requests to the physics thread: controls, speed, planning, and the queued changes (spawns, scene edits)
+        // 2. Requests to the physics thread: controls, speed, planning, and the queued changes (spawns, scene edits,
+        //    an imported level)
         Uint64 to_physics_start = SDL_GetPerformanceCounter();
+        Game::handleLevelFiles();
         Game::sendRequestsToPhysics();
         Uint64 to_physics_end = SDL_GetPerformanceCounter();
         m_profiler.record(m_profile.to_physics,
@@ -296,6 +300,54 @@ void Game::processInput(float frame_seconds)
 {
     // Dispatch to Input System (which gives the current scene's UI the first look)
     m_input_system.processSystemInputFrame(m_game_state, m_ui_state, m_scenes, m_player_input, frame_seconds);
+}
+
+void Game::handleLevelFiles()
+{
+    // The pause menu just opened: list the importable files again (some may have been added since)
+    const bool in_pause_menu = m_scenes.hasCurrentScene() && m_scenes.currentSceneId() == TransferScene::Pause;
+    if (in_pause_menu && !m_was_in_pause_menu)
+    {
+        m_ui_state.setImportFileNames(listLevelFiles(levelImportsFolder()));
+    }
+    m_was_in_pause_menu = in_pause_menu;
+
+    std::string error_message;
+    if (m_ui_state.takeLevelExportRequest())
+    {
+        std::string file_name = newExportFileName();
+        // This frame's copy of the universe: in the pause menu time is stopped, so it's exactly the live one
+        if (saveUniverseToFile(m_game_state.getUniverseState(), levelExportsFolder() + file_name, error_message))
+        {
+            m_ui_state.setLevelFileStatus("Exported Exports/" + file_name);
+        }
+        else
+        {
+            m_ui_state.setLevelFileStatus("Export failed: " + error_message);
+        }
+    }
+
+    if (m_ui_state.takeLevelImportRequest())
+    {
+        std::string file_name = m_ui_state.getSelectedImportFile();
+        if (file_name.empty())
+        {
+            m_ui_state.setLevelFileStatus("Nothing to import: put a level file in Transfer Levels/Imports/");
+            return;
+        }
+        UniverseState loaded_universe;
+        if (!loadUniverseFromFile(levelImportsFolder() + file_name, loaded_universe, error_message))
+        {
+            m_ui_state.setLevelFileStatus("Import failed: " + error_message);
+            return;
+        }
+        m_physics_thread.loadUniverse(loaded_universe);
+        // Time stopped, so the player sees the level before anything moves (P runs it)
+        m_ui_state.setIsPlanning(true);
+        m_ui_state.setLevelFileStatus("Imported " + file_name + ": " +
+                                      std::to_string(loaded_universe.macro_bodies.size()) + " planets, " +
+                                      std::to_string(loaded_universe.particles.size()) + " particles");
+    }
 }
 
 void Game::sendRequestsToPhysics()

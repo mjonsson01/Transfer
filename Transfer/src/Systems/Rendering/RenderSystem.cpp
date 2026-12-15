@@ -51,15 +51,16 @@ RenderSystem::RenderSystem(GameState& game_state)
     if (m_gpu)
     {
         SDL_ClaimWindowForGPUDevice(m_gpu, m_window);
-        if (SDL_WindowSupportsGPUPresentMode(m_gpu, m_window, SDL_GPU_PRESENTMODE_IMMEDIATE))
-        {
-            SDL_SetGPUSwapchainParameters(m_gpu, m_window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
-                                          SDL_GPU_PRESENTMODE_IMMEDIATE);
-        }
-        else
-        {
-            SDL_Log("IMMEDIATE present mode not supported: vsync stays on");
-        }
+        // if (SDL_WindowSupportsGPUPresentMode(m_gpu, m_window, SDL_GPU_PRESENTMODE_IMMEDIATE))
+        // {
+        //     SDL_SetGPUSwapchainParameters(m_gpu, m_window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
+        //                                   SDL_GPU_PRESENTMODE_IMMEDIATE);
+        // }
+        // else
+        // {
+        //     SDL_Log("IMMEDIATE present mode not supported: vsync stays on");
+        // }
+        SDL_SetGPUSwapchainParameters(m_gpu, m_window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_VSYNC);
     }
     // 2. Resource/Font Setup
     m_ui_font_regular = TTF_OpenFont(Utilities::getResourcePath("Fonts/SpaceMono-Regular.ttf").c_str(), UI_FONT_SIZE);
@@ -1066,8 +1067,8 @@ void RenderSystem::createTwinklingStarField(float field_max_width, float field_m
     double field_height = field_max_height / MIN_ZOOM;
     double margin_x = (field_width - SCREEN_WIDTH) / 2.0;
     double margin_y = (field_height - SCREEN_HEIGHT) / 2.0;
-    std::uniform_real_distribution<float> pos_x((float)(-margin_x), (float)(field_width + margin_x));
-    std::uniform_real_distribution<float> pos_y((float)(-margin_y), (float)(field_height + margin_y));
+    std::uniform_real_distribution<float> pos_x((float)(-margin_x), (float)(SCREEN_WIDTH + margin_x));
+    std::uniform_real_distribution<float> pos_y((float)(-margin_y), (float)(SCREEN_HEIGHT + margin_y));
 
     std::uniform_real_distribution<float> radius_dist(8.0f, 24.0f);
 

@@ -30,7 +30,8 @@ esac
 # --- Build (the same Release build MakeTransfer makes, without its shader and lint steps or its run prompt) ---
 if [[ "$ARG_LOWER" != "nobuild" ]]; then
     cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release
-    cmake --build "$BUILD_DIR" --target TransferGame
+    # No --target: build everything, so the assets are copied and the bundle is signed, as in MakeTransfer
+    cmake --build "$BUILD_DIR"
 fi
 if [[ ! -x "$EXECUTABLE" ]]; then
     echo "No Release build at $EXECUTABLE. Run Scripts/Apple/MakeTransfer.sh first." >&2

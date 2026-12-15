@@ -44,8 +44,6 @@ void zoomAroundCursor(CameraState& camera_state, float scroll, DynamoEngine::Vec
     }
 
     DynamoEngine::Vector2D world_under_cursor = screenToWorldCoordinates(mouse_position, camera_state);
-    DynamoEngine::Vector2D star_world_under_cursor =
-        mouse_position / camera_state.zoom - camera_state.twinkling_star_offset;
 
     const double ease = 1.0 - std::exp(-frame_seconds / CAMERA_ZOOM_SMOOTHING_SECONDS);
     const double log_zoom = std::lerp(std::log(camera_state.zoom), std::log(camera_state.target_zoom), ease);
@@ -57,12 +55,11 @@ void zoomAroundCursor(CameraState& camera_state, float scroll, DynamoEngine::Vec
     }
 
     camera_state.offset = mouse_position / camera_state.zoom - world_under_cursor;
-    camera_state.twinkling_star_offset = mouse_position / camera_state.zoom - star_world_under_cursor;
 }
+// The stars follow in keepViewInsideWorld (parallax), so zoom and pan only move the world camera
 void panCamera(CameraState& camera_state, DynamoEngine::Vector2D screen_delta)
 {
     camera_state.offset += screen_delta / camera_state.zoom;
-    camera_state.twinkling_star_offset += (screen_delta / camera_state.zoom) * STAR_PARALLAX_FACTOR;
 }
 
 } // namespace

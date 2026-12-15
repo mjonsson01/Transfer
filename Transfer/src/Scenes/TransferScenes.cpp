@@ -493,19 +493,70 @@ std::unique_ptr<Scene> buildGameScene(UIState& ui_state, GameState& game_state)
 std::unique_ptr<Scene> buildPauseScene(SceneManager& scenes, UIState& ui_state)
 {
     std::unique_ptr<Scene> scene = makeScene(SceneSettings::menu(), ui_state);
+    const Vector2F button_size = {200.0f, 60.0f};
+    // Every item is TopCenter: the column is as wide as the import chooser, and narrower items center in it
 
     std::unique_ptr<UIButton> resume_button = std::make_unique<UIButton>("Resume");
-    resume_button->setPlacement({.size = {200.0f, 100.0f}});
+    resume_button->setPlacement({.align = UIAlign::TopCenter, .size = {button_size.x_val, 100.0f}});
     // Back to the scene that was paused (the game or the test scene)
     resume_button->setOnClick([&scenes, &ui_state]() { scenes.requestSwitch(ui_state.getResumeScene()); });
 
+    // Level files (here for now; Game::handleLevelFiles does the work)
+    std::unique_ptr<UIButton> export_button = std::make_unique<UIButton>("Export Level");
+    export_button->setPlacement({.align = UIAlign::TopCenter, .size = button_size});
+    export_button->setOnClick([&ui_state]() { ui_state.requestLevelExport(); });
+
+    // The import chooser: < file name >
+    const Vector2F step_button_size = {60.0f, 60.0f};
+    std::unique_ptr<UIButton> previous_file_button = std::make_unique<UIButton>("<");
+    previous_file_button->setPlacement({.size = step_button_size});
+    previous_file_button->setOnClick([&ui_state]() { ui_state.stepImportFile(-1); });
+
+    std::unique_ptr<UILabel> import_file_label = std::make_unique<UILabel>("");
+    import_file_label->setPlacement({.size = {360.0f, step_button_size.y_val}});
+    import_file_label->setCentered(true);
+    import_file_label->setTextSource(
+        [&ui_state]()
+        {
+            std::string file_name = ui_state.getSelectedImportFile();
+            if (file_name.empty())
+            {
+                return std::string("(Imports folder is empty)");
+            }
+            return file_name;
+        });
+
+    std::unique_ptr<UIButton> next_file_button = std::make_unique<UIButton>(">");
+    next_file_button->setPlacement({.size = step_button_size});
+    next_file_button->setOnClick([&ui_state]() { ui_state.stepImportFile(1); });
+
+    std::unique_ptr<UIRow> import_chooser = std::make_unique<UIRow>(10.0f);
+    import_chooser->setPlacement({.align = UIAlign::TopCenter});
+    import_chooser->addChild(std::move(previous_file_button));
+    import_chooser->addChild(std::move(import_file_label));
+    import_chooser->addChild(std::move(next_file_button));
+
+    std::unique_ptr<UIButton> import_button = std::make_unique<UIButton>("Import Level");
+    import_button->setPlacement({.align = UIAlign::TopCenter, .size = button_size});
+    import_button->setOnClick([&ui_state]() { ui_state.requestLevelImport(); });
+
+    // How the last export / import went (empty until there was one)
+    std::unique_ptr<UILabel> level_file_status = std::make_unique<UILabel>("");
+    level_file_status->setPlacement({.align = UIAlign::TopCenter, .size = {button_size.x_val, READOUT_LINE_HEIGHT}});
+    level_file_status->setCentered(true); // a long line spills out evenly on both sides
+    level_file_status->setTextSource([&ui_state]() { return ui_state.getLevelFileStatus(); });
+
     std::unique_ptr<UIButton> quit_button = std::make_unique<UIButton>("Quit Transfer");
-    quit_button->setPlacement({.size = {200.0f, 60.0f}});
+    quit_button->setPlacement({.align = UIAlign::TopCenter, .size = button_size});
     quit_button->setOnClick([&ui_state]() { ui_state.requestQuit(); });
 
     std::unique_ptr<UIColumn> buttons = std::make_unique<UIColumn>(20.0f);
     buttons->setPlacement({.align = UIAlign::Center});
     buttons->addChild(std::move(resume_button));
+    buttons->addChild(std::move(export_button));
+    buttons->addChild(std::move(import_chooser));
+    buttons->addChild(std::move(import_button));
+    buttons->addChild(std::move(level_file_status));
     buttons->addChild(std::move(quit_button));
     scene->ui().addChild(std::move(buttons));
 

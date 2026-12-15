@@ -43,8 +43,13 @@ VertexOutput main(
 
     float2 local = offsets[vertexId % 6];
 
-    float2 worldPos = pos + local * radius;
-    float2 screenPos = (worldPos + float2(offsetX, offsetY)) * zoom;
+    // A star smaller than a pixel flickers in and out as the zoom changes (a ripple). So it is never drawn smaller
+    // than MIN_SCREEN_RADIUS (window points), and dimmed by how much it was enlarged.
+    const float MIN_SCREEN_RADIUS = 0.5; // 1 point across: 2 pixels on a Retina screen (1.0 looked blurry)
+    float screenRadius = max(radius * zoom, MIN_SCREEN_RADIUS);
+    float coverage = (radius * zoom) / screenRadius;
+
+    float2 screenPos = (pos + float2(offsetX, offsetY)) * zoom + local * screenRadius;
 
     float2 normalizedPos = (screenPos / float2(screenWidth, screenHeight)) * 2.0 - 1.0;
     normalizedPos.y *= -1.0;
@@ -52,7 +57,7 @@ VertexOutput main(
 
     output.localPos = local;
 
-    output.alpha = alpha;
+    output.alpha = alpha * coverage; // by the radius, not the area (coverage squared): the area dimmed too much
     output.twinkleSpeed = twinkleSpeed;
     output.seed = seed;
 

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.21) # 3.21: $<TARGET_RUNTIME_DLLS>
+cmake_minimum_required(VERSION 3.26) # 3.21: $<TARGET_RUNTIME_DLLS>, 3.26: cmake -E copy_directory_if_different
 project(TransferGame LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -108,6 +108,17 @@ target_include_directories(${PROJECT_NAME}
         "${CMAKE_SOURCE_DIR}/Transfer/src"
 )
 
+# nlohmann/json (level files): one header, installed by SetupDependencies like SDL. SYSTEM: its own warnings
+# aren't ours to fix.
+set(TRANSFER_NLOHMANN_JSON_INCLUDE_DIR "${TRANSFER_THIRD_PARTY_DIR}/nlohmann_json/include")
+if(NOT EXISTS "${TRANSFER_NLOHMANN_JSON_INCLUDE_DIR}/nlohmann/json.hpp")
+    message(FATAL_ERROR "nlohmann/json not found in ${TRANSFER_NLOHMANN_JSON_INCLUDE_DIR}. Run Scripts/<Windows|Apple>/SetupDependencies first.")
+endif()
+target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE "${TRANSFER_NLOHMANN_JSON_INCLUDE_DIR}")
+
+# For now, level files are exported to and imported from a folder in the repo (Levels/LevelFolders.hpp)
+target_compile_definitions(${PROJECT_NAME} PRIVATE TRANSFER_LEVELS_FOLDER="${CMAKE_SOURCE_DIR}/Transfer Levels")
+
 # ----------------------------------
 # Link libraries
 # ----------------------------------
@@ -129,40 +140,8 @@ if(WIN32)
             $<TARGET_RUNTIME_DLLS:${PROJECT_NAME}> $<TARGET_FILE_DIR:${PROJECT_NAME}>
         COMMAND_EXPAND_LISTS
     )
-
-    # Copy ICO icon next to executable ONLY
-    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/Transfer/Assets/Visual/Transfer.ico"
-            "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Transfer.ico"
-        COMMENT "Copying app icon (ICO) next to executable for Windows"
-    )
-
-    # Copy other assets
-    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_SOURCE_DIR}/Transfer/Assets"
-            "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources"
-        COMMENT "Copying Resources next to executable"
-    )
 elseif(APPLE)
     if(CMAKE_BUILD_TYPE STREQUAL "Release")
-        # Copy icon into bundle
-        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy
-                "${CMAKE_SOURCE_DIR}/Transfer/Assets/Visual/Transfer.icns"
-                "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>/Contents/Resources/Transfer.icns"
-            COMMENT "Copying app icon into bundle Resources folder"
-        )
-
-        # Copy all assets into app bundle
-        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${CMAKE_SOURCE_DIR}/Transfer/Assets"
-                "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>/Contents/Resources/Assets/"
-            COMMENT "Copying game resources into app bundle"
-        )
-
         # Bundle SDL: copy its dylibs to Contents/Frameworks, where the rpath set on the target above points.
         # Each one must be stored under the exact name the game asks for at launch -- its "install name", e.g.
         # @rpath/libSDL3_ttf.0.dylib. That can differ from the real file's name (e.g. libSDL3_ttf.0.2.2.dylib, with
@@ -185,23 +164,57 @@ elseif(APPLE)
                 COMMENT "Copying ${install_file_name} into the app bundle"
             )
         endforeach()
-
-        # Sign the finished bundle LAST: a signature records the bundle's exact contents, so anything copied in
-        # afterwards would break it. "-" = ad-hoc (no Apple Developer ID): enough to run on other Macs after the
-        # user allows it once, not enough to skip Gatekeeper's warning (that needs a Developer ID + notarization).
-        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-            COMMAND codesign --force --deep --sign - "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>"
-            COMMENT "Ad-hoc signing the app bundle"
-        )
-    else()
-        # Debug: simplified asset copy
-        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${CMAKE_SOURCE_DIR}/Transfer/Assets"
-                "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Assets/"
-            COMMENT "Copying game resources into Resources/Assets for Debug"
-        )
     endif()
+endif()
+
+# ----------------------------------
+# Assets: copied on EVERY build, not only when the game relinks
+# ----------------------------------
+# A POST_BUILD step only runs when the game relinks, so a shader-only change (MakeTransfer recompiles the HLSL into
+# Transfer/Assets/Shaders) used to leave the OLD shaders in the app. A custom target has no output file, so CMake
+# treats it as out of date and runs it on every build.
+# It depends on the game target, so it runs AFTER the game links and after the POST_BUILD steps above.
+# copy_*_if_different only rewrites files whose contents changed (Assets is ~176 MB, mostly music).
+if(WIN32)
+    add_custom_target(CopyAssets ALL
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_SOURCE_DIR}/Transfer/Assets/Visual/Transfer.ico"
+            "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Transfer.ico"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+            "${CMAKE_SOURCE_DIR}/Transfer/Assets"
+            "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources"
+        COMMENT "Copying Transfer/Assets next to the executable (Resources/)"
+    )
+elseif(APPLE AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    add_custom_target(CopyAssets ALL
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_SOURCE_DIR}/Transfer/Assets/Visual/Transfer.icns"
+            "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>/Contents/Resources/Transfer.icns"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+            "${CMAKE_SOURCE_DIR}/Transfer/Assets"
+            "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>/Contents/Resources/Assets"
+        COMMENT "Copying Transfer/Assets into the app bundle (Contents/Resources/Assets)"
+    )
+elseif(APPLE)
+    add_custom_target(CopyAssets ALL
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+            "${CMAKE_SOURCE_DIR}/Transfer/Assets"
+            "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Assets"
+        COMMENT "Copying Transfer/Assets next to the executable (Resources/Assets)"
+    )
+endif()
+add_dependencies(CopyAssets ${PROJECT_NAME})
+
+# Mac Release: sign the finished bundle LAST, on every build too. A signature records the bundle's exact contents,
+# so anything copied in afterwards breaks it; depending on CopyAssets makes this run after the copy.
+# "-" = ad-hoc (no Apple Developer ID): enough to run on other Macs after the user allows it once, not enough to
+# skip Gatekeeper's warning (that needs a Developer ID + notarization).
+if(APPLE AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    add_custom_target(SignAppBundle ALL
+        COMMAND codesign --force --deep --sign - "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>"
+        COMMENT "Ad-hoc signing the app bundle"
+    )
+    add_dependencies(SignAppBundle CopyAssets)
 endif()
 
 # ----------------------------------
@@ -216,7 +229,8 @@ add_custom_target(clean_all
 
 add_custom_target(buildTransfer
     COMMAND ${CMAKE_COMMAND} -S "${CMAKE_SOURCE_DIR}" -B "${CMAKE_BINARY_DIR}"
-    COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}" --target ${PROJECT_NAME}
+    # No --target: build everything, so CopyAssets and (Mac Release) SignAppBundle run after the game
+    COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}"
     COMMENT "Building TransferGame target."
 )
 
@@ -258,6 +272,13 @@ if(TRANSFER_BUILD_TESTS)
             TRANSFER_TEST_FONT_PATH="${CMAKE_SOURCE_DIR}/Transfer/Assets/Fonts/SpaceMono-Regular.ttf")
         target_link_libraries(TransferTests PRIVATE GTest::gtest_main DynamoEngine)
         target_link_libraries(TransferTests PRIVATE ${SDL3_LIBS})
+
+        # The game sources Tests/Game needs, listed by hand (none are engine code, so the engine check above holds)
+        target_sources(TransferTests PRIVATE
+            "${CMAKE_SOURCE_DIR}/Transfer/src/Levels/LevelFile.cpp"
+            "${CMAKE_SOURCE_DIR}/Transfer/src/Player/Starship.cpp"
+        )
+        target_include_directories(TransferTests SYSTEM PRIVATE "${TRANSFER_NLOHMANN_JSON_INCLUDE_DIR}")
 
         # Windows finds DLLs next to the .exe, and gtest_discover_tests RUNS the exe right after
         # linking to list the tests -- so the SDL DLLs must be copied first (same copy as the game's).

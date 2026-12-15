@@ -1,0 +1,25 @@
+Transfer uses the following third-party software and assets. Each one's full license text is in this folder
+(or next to the asset it covers), as its license requires.
+
+SDL3 3.4.16
+  https://github.com/libsdl-org/SDL
+  zlib License. Full text: SDL3.txt
+
+SDL3_ttf 3.2.2
+  https://github.com/libsdl-org/SDL_ttf
+  zlib License. Full text: SDL3_ttf.txt
+  SDL3_ttf is built with these libraries inside it:
+    FreeType           FreeType License (FTL), chosen from its two licenses.   Full text: FreeType.txt
+                       Portions of this software are copyright © 2025 The FreeType Project (www.freetype.org).
+                       All rights reserved.
+    HarfBuzz 8.5.0     "Old MIT" license.                                      Full text: HarfBuzz.txt
+    plutosvg 0.0.6     MIT License.                                            Full text: plutosvg.txt
+    plutovg 0.0.12     MIT License.                                            Full text: plutovg.txt
+
+nlohmann/json 3.12.0
+  https://github.com/nlohmann/json
+  MIT License. Full text: nlohmann_json.txt
+
+Space Mono (font)
+  https://github.com/googlefonts/spacemono
+  SIL Open Font License 1.1. Full text: ../Fonts/OFL.txt
