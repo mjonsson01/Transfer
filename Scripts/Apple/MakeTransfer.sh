@@ -78,9 +78,10 @@ mkdir -p "$SHADER_OUT"
 
 SHADERS=(UnifiedGravBody TwinklingStar UIElement VelocityVector Starship DebugLine TrajectoryLine)
 
+# -I: shaders can #include the shared .hlsli files next to them
 for name in "${SHADERS[@]}"; do
-    "$SHADERCROSS" "$SHADER_SRC/$name.vert.hlsl" -o "$SHADER_OUT/$name.vert.msl"
-    "$SHADERCROSS" "$SHADER_SRC/$name.frag.hlsl" -o "$SHADER_OUT/$name.frag.msl"
+    "$SHADERCROSS" "$SHADER_SRC/$name.vert.hlsl" -o "$SHADER_OUT/$name.vert.msl" -I "$SHADER_SRC"
+    "$SHADERCROSS" "$SHADER_SRC/$name.frag.hlsl" -o "$SHADER_OUT/$name.frag.msl" -I "$SHADER_SRC"
 done
 
 echo "Shaders compiled successfully."

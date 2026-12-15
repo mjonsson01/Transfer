@@ -252,6 +252,29 @@ stops from 3 K to 300,000 K in `temperatureColor`, matching VisorKey.cpp). Check
 - Option if Marco wants files easier to read by hand: write particle rows and [x, y] pairs on one line each (nlohmann's dump(2)
   puts every number on its own line).
 
+**Star field (branch StarFieldUpdates, 2026-12-15)**
+- `Systems/Rendering/StarLayers`: 24 thin layers (STAR_LAYER_COUNT), depths evenly from 0.05 (far) to 0.5 (near); every
+  setting follows from depth (`makeStarLayer`, constants at the top of StarLayers.cpp). Each layer pans depth x the world on
+  screen, and its zoom is STARTUP_ZOOM x (zoom / STARTUP_ZOOM)^depth. Stars have a fixed on-screen size (window points, at
+  least 1 pixel radius via the pixel density, soft 1-pixel edge). Zoomed out, a layer would crowd the screen, so it is thinned:
+  `starLayerShownShare` = (layer zoom / startup zoom)^(2 x THINNING), THINNING 0.75. Within a layer the stars are sorted
+  brightest first, each with an `appear_share`; a star fades in (shrinks and dims, vertex shader) while the shown share grows
+  from its appear_share to STAR_FADE_RANGE x that, and only stars that have started are drawn (`starsToDraw`). So zooming in,
+  only faint stars appear, one by one, and the on-screen count changes smoothly.
+- Tried and dropped (Marco, 2026-12-15): 6 hand-tuned layers read as separate sliding sheets; zoom-in "reveal" layers
+  popped, worse with a per-star staggered reveal at random brightness. Zoom smoothing was not the cause. Then 24 layers with
+  whole near layers hidden when zoomed out: still popped, measured from Marco's screen recording: zooming in from far out, the
+  near layers (the biggest, brightest stars) arrived in ~0.3 s (a zoom gesture crosses a 5x zoom range in well under a second).
+  Rule: whatever appears on zoom-in must be faint, and the count on screen must change smoothly.
+- Twinkle swings brightness only +-35% around its average (TWINKLE_DEPTH): a full swing made stars vanish and come back.
+- Galaxy band: in one far layer (BAND_LAYER), so it moves as one piece. 50 bell-curve clusters, each in one random layer.
+- Each layer is one tile repeated forever (the shader wraps it), sized so a tile covers the display at MIN_ZOOM. Layer view centers are state in RenderSystem, moved by the camera's move each frame and wrapped into the tile;
+  there is no star clamp. Stars draw first, behind everything physical.
+- Each star has a surface temperature (real-sky mix of classes): a tint in Realistic, `temperatureColor` in Temperature, a
+  main-sequence mass (~(T/5772)^2.1 solar masses) in Mass, dim grey in Charge. The visor constants and `temperatureColor` live
+  in `HLSL/VisorColors.hlsli`, shared with the body shader (both MakeTransfer scripts pass `-I` for it).
+- Star positions use hand-made floats from mt19937 (not std::uniform_real_distribution, which differs between Mac and Windows).
+
 **Open: features (let Marco pick the order)**
 - **Keyboard text input (UI text field):** first use is naming a level export. The engine already forwards SDL text events
   (InputEventType::TextInput); still needed are a text field widget, focus handling, and SDL_StartTextInput / SDL_StopTextInput.

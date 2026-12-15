@@ -17,6 +17,7 @@
 #include "Systems/Input/PlayerInput.hpp"
 #include "Systems/Rendering/CameraData.hpp"
 #include "Systems/Rendering/GPUTypes.hpp"
+#include "Systems/Rendering/StarLayers.hpp"
 
 // Standard Library Imports
 #include <string>
@@ -54,10 +55,13 @@ class RenderSystem
     uint32_t m_unified_body_capacity = 0; // how many bodies the two buffers above can hold right now
 
     // Twinkling Star Rendering Components
-    std::vector<TwinklingStarVertex> m_twinkling_star_vertices;
     SDL_GPUBuffer* m_twinkling_star_vertex_buffer = nullptr;
     SDL_GPUTransferBuffer* m_twinkling_star_transfer_buffer = nullptr;
     SDL_GPUGraphicsPipeline* m_twinkling_star_pipeline = nullptr;
+    StarField m_star_field; // every layer's stars (the buffer holds them in the same order), tiles and draw ranges
+    DynamoEngine::Vector2D m_star_layer_centers[STAR_LAYER_COUNT]; // each layer's view center, moved every frame
+    DynamoEngine::Vector2D m_last_world_view_center = {0.0, 0.0};  // to see how far the camera moved since then
+    bool m_has_last_world_view_center = false;
 
     // UI Element Rendering Components
     std::vector<DynamoEngine::UIVertex> m_ui_vertices;
@@ -190,7 +194,7 @@ class RenderSystem
     void uploadUIVertices(const DynamoEngine::UIRoot& ui, SDL_GPUCommandBuffer* cmdbuf);
     void renderUIElements(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmdbuf, const DynamoEngine::UIRoot& ui);
 
-    void createTwinklingStarField(float field_max_width, float field_max_height);
+    void createTwinklingStarField(float display_width, float display_height);
     void uploadTwinklingStarField(SDL_GPUCommandBuffer* cmdbuf);
     void uploadStarship(GameState& game_state, UIState& ui_state, SDL_GPUCommandBuffer* cmdbuf);
     void renderTwinklingStarField(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmdbuf,

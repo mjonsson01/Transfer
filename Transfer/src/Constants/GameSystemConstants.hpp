@@ -40,9 +40,6 @@ constexpr double EFFECTIVE_SPEED_WINDOW_SECONDS = 0.5;
 constexpr int SCREEN_HEIGHT = 720;
 constexpr int SCREEN_WIDTH = 1280;
 
-// Background Star count
-constexpr int STAR_NUM = 100000;
-
 constexpr bool VIEW_DEBUG = false;
 // Whether the player's ship is in the universe when the game starts (off for now, while other systems are ironed out)
 constexpr bool RUN_GAME_WITH_PLAYER_SHIP = false;
@@ -81,7 +78,6 @@ const double STARTUP_ZOOM_VALUE = 0.35;
 // way. Spreads a mouse wheel's whole-notch jumps over a few frames so they look as smooth as a trackpad.
 const double CAMERA_ZOOM_SMOOTHING_SECONDS = 0.08;
 
-const double STAR_PARALLAX_FACTOR = 0.5;
 // How fast the arrow keys pan the camera, in UI points per second (screen points at 1280 x 720; it grows with the
 // window like the UI), so it feels the same at any zoom and any window size
 const double CAMERA_KEY_PAN_SPEED = 900.0;
