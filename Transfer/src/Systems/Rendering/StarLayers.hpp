@@ -22,14 +22,14 @@ constexpr int STAR_LAYER_COUNT = 24;
 struct StarLayer
 {
     double depth;
-    double stars_on_screen; // about how many show at startup zoom in a SCREEN_WIDTH x SCREEN_HEIGHT window
+    double stars_on_screen;       // about how many show at startup zoom in a SCREEN_WIDTH x SCREEN_HEIGHT window
     float min_radius, max_radius; // on-screen radius in window points: stars don't grow with zoom
     float min_alpha, max_alpha;
 };
 
 // A star fades in while the layer's shown share grows by this factor, from its appear_share (TwinklingStarVertex) to
 // STAR_FADE_RANGE times that
-constexpr double STAR_FADE_RANGE = 2.0;
+constexpr double STAR_FADE_RANGE = 3.0;
 
 // The whole star field: every layer's stars one after another, farthest layer first (drawn back to front). Within a
 // layer the brightest star comes first, so the stars shown at any zoom are the first few of the layer.
