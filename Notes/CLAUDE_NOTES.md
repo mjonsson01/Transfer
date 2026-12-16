@@ -64,8 +64,10 @@ git (`git log -p -- Notes/CLAUDE_NOTES.md`). master is at `9438798` (PR 42). Cur
 
 - Repo: `github.com/mjonsson01/Transfer`. Work happens on topic branches merged into master by PR.
   C++20, CMake with GLOB_RECURSE (new files are picked up automatically), SDL3 + SDL_GPU + SDL3_ttf.
-- `Transfer/src/` = game + `DynamoEngine/` (STATIC lib target). **The engine must never include game code**;
-  the test target builds the engine alone, which enforces this.
+- `Transfer/src/` = game + `DynamoEngine/`. Targets: `DynamoEngine` (static lib), `TransferLib` (static lib: all game code
+  but main.cpp), `TransferGame` (exe: main.cpp + Windows .rc, links TransferLib). New game files need no CMake edits.
+  **The engine must never include game code**; `DynamoEngineTests` links the engine alone, so it fails to link if it does
+  (checked 2026-12-15 by a temporary probe).
 - **Scripts: `Scripts/Windows/*.bat` and `Scripts/Apple/*.sh`** (`Scripts/README.md` is the user guide). Each `cd`s to the repo root itself.
   - `SetupDependencies` (once after cloning) fills gitignored `ThirdParty/`: SDL3 3.4.16, SDL3_ttf 3.2.2, SDL_shadercross at commit
     1ff05bec... (built from source; slow), nlohmann/json 3.12.0 (header only, pinned by commit 55f93686...).
@@ -75,8 +77,9 @@ git (`git log -p -- Notes/CLAUDE_NOTES.md`). master is at `9438798` (PR 42). Cur
   - `MakeTransfer [debug|release|clean]` lints (SKIP_TIDY=1 skips), **compiles HLSL** with `ThirdParty/ShaderCross/bin/shadercross`
     (Mac -> .msl, Windows -> .spv, into Transfer/Assets/Shaders), then builds `build/`. **Only this recompiles shaders**; new shaders
     must be listed in BOTH scripts.
-  - `RunTests [ctest args]`: googletest via FetchContent, own dir `build-tests/`. 181 tests pass (2026-12-14). Game code under
-    test (Tests/Game) is listed by hand in CMakeLists (`target_sources(TransferTests ...)`).
+  - `RunTests [ctest args]`: googletest via FetchContent, own dir `build-tests/`. Two binaries: `DynamoEngineTests`
+    (Tests/DynamoEngine, 175) and `TransferTests` (Tests/Game, links TransferLib, 28); 203 pass (2026-12-15). A new test
+    folder needs a `transfer_add_test_binary` call. Windows .bat change untested.
   - `TidyEngine`: clang-tidy over the engine only (VS Code checks everything).
   - `CheckDeterminism [nobuild|update]`: builds Release, runs `--determinism-check`, diffs against
     `Notes/determinism_check_mac.txt`. The Windows .bat is still untested.

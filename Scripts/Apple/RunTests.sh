@@ -17,5 +17,5 @@ if [[ -z "$(find Tests -name '*.cpp' 2>/dev/null)" ]]; then
     exit 0
 fi
 
-cmake --build "$BUILD_DIR" --target TransferTests
+cmake --build "$BUILD_DIR" --target DynamoEngineTests TransferTests
 ctest --test-dir "$BUILD_DIR" --output-on-failure "$@"

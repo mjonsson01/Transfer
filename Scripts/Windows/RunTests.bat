@@ -25,9 +25,9 @@ if %ERRORLEVEL% NEQ 0 (
     exit /b 0
 )
 
-REM --- Build the test executable ---
+REM --- Build the test executables ---
 REM --config is required by multi-config generators (Visual Studio); single-config generators ignore it.
-cmake --build %BUILD_DIR% --target TransferTests --config %CONFIG%
+cmake --build %BUILD_DIR% --target DynamoEngineTests TransferTests --config %CONFIG%
 if %ERRORLEVEL% NEQ 0 (
     echo RunTests failed: build step.
     exit /b 1

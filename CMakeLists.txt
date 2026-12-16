@@ -23,10 +23,16 @@ endif()
 # ----------------------------------
 # Collect source files
 # ----------------------------------
-file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS
+# Game code: everything in Transfer/src except the engine (its own library) and main.cpp (the exe's only source).
+# New game files are picked up automatically by the game and its tests (TransferLib below).
+file(GLOB_RECURSE TRANSFER_LIB_SRC_FILES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/Transfer/src/*.cpp"
     "${CMAKE_SOURCE_DIR}/Transfer/src/*.hpp"
 )
+list(FILTER TRANSFER_LIB_SRC_FILES EXCLUDE REGEX "/DynamoEngine/")
+list(REMOVE_ITEM TRANSFER_LIB_SRC_FILES "${CMAKE_SOURCE_DIR}/Transfer/src/main.cpp")
+
+set(GAME_EXE_SRC_FILES "${CMAKE_SOURCE_DIR}/Transfer/src/main.cpp")
 
 # ----------------------------------
 # SDL3 + SDL3_ttf (both platforms)
@@ -54,7 +60,7 @@ set(SDL3_LIBS
 # ----------------------------------
 if(WIN32)
     message(STATUS "Configuring for Windows")
-    list(APPEND SRC_FILES "${CMAKE_SOURCE_DIR}/Transfer/Assets/Transfer.rc")
+    list(APPEND GAME_EXE_SRC_FILES "${CMAKE_SOURCE_DIR}/Transfer/Assets/Transfer.rc")
 
 elseif(APPLE)
     message(STATUS "Configuring for macOS")
@@ -71,8 +77,6 @@ file(GLOB_RECURSE DYNAMO_ENGINE_SRC_FILES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/Transfer/src/DynamoEngine/*.cpp"
     "${CMAKE_SOURCE_DIR}/Transfer/src/DynamoEngine/*.hpp"
 )
-list(FILTER SRC_FILES EXCLUDE REGEX "/DynamoEngine/") # the game links the engine instead of compiling it itself
-
 add_library(DynamoEngine STATIC ${DYNAMO_ENGINE_SRC_FILES})
 target_include_directories(DynamoEngine PUBLIC "${CMAKE_SOURCE_DIR}/Transfer/src")
 target_link_libraries(DynamoEngine PUBLIC ${SDL3_LIBS})
@@ -82,11 +86,29 @@ target_compile_options(DynamoEngine PRIVATE
 )
 
 # ----------------------------------
+# TransferLib (static library) -- all game code but main.cpp; linked by the game and by TransferTests
+# ----------------------------------
+add_library(TransferLib STATIC ${TRANSFER_LIB_SRC_FILES})
+target_include_directories(TransferLib PUBLIC "${CMAKE_SOURCE_DIR}/Transfer/src")
+target_link_libraries(TransferLib PUBLIC DynamoEngine ${SDL3_LIBS})
+
+# nlohmann/json (level files): one header, installed by SetupDependencies like SDL. SYSTEM: its own warnings
+# aren't ours to fix. PRIVATE: only LevelFile.cpp uses it.
+set(TRANSFER_NLOHMANN_JSON_INCLUDE_DIR "${TRANSFER_THIRD_PARTY_DIR}/nlohmann_json/include")
+if(NOT EXISTS "${TRANSFER_NLOHMANN_JSON_INCLUDE_DIR}/nlohmann/json.hpp")
+    message(FATAL_ERROR "nlohmann/json not found in ${TRANSFER_NLOHMANN_JSON_INCLUDE_DIR}. Run Scripts/<Windows|Apple>/SetupDependencies first.")
+endif()
+target_include_directories(TransferLib SYSTEM PRIVATE "${TRANSFER_NLOHMANN_JSON_INCLUDE_DIR}")
+
+# For now, level files are exported to and imported from a folder in the repo (Levels/LevelFolders.hpp)
+target_compile_definitions(TransferLib PRIVATE TRANSFER_LEVELS_FOLDER="${CMAKE_SOURCE_DIR}/Transfer Levels")
+
+# ----------------------------------
 # Executable definition
 # ----------------------------------
 if(APPLE AND CMAKE_BUILD_TYPE STREQUAL "Release")
     message(STATUS "Building Release as .app bundle")
-    add_executable(${PROJECT_NAME} MACOSX_BUNDLE ${SRC_FILES})
+    add_executable(${PROJECT_NAME} MACOSX_BUNDLE ${GAME_EXE_SRC_FILES})
     set_target_properties(${PROJECT_NAME} PROPERTIES
         MACOSX_BUNDLE TRUE
         MACOSX_BUNDLE_ICON_FILE Transfer.icns
@@ -97,36 +119,13 @@ if(APPLE AND CMAKE_BUILD_TYPE STREQUAL "Release")
         BUILD_WITH_INSTALL_RPATH TRUE
     )
 else()
-    add_executable(${PROJECT_NAME} ${SRC_FILES})
+    add_executable(${PROJECT_NAME} ${GAME_EXE_SRC_FILES})
 endif()
 
 # ----------------------------------
-# Include directories
+# Link libraries (TransferLib brings the engine, SDL and the include path along with it)
 # ----------------------------------
-target_include_directories(${PROJECT_NAME}
-    PRIVATE
-        "${CMAKE_SOURCE_DIR}/Transfer/src"
-)
-
-# nlohmann/json (level files): one header, installed by SetupDependencies like SDL. SYSTEM: its own warnings
-# aren't ours to fix.
-set(TRANSFER_NLOHMANN_JSON_INCLUDE_DIR "${TRANSFER_THIRD_PARTY_DIR}/nlohmann_json/include")
-if(NOT EXISTS "${TRANSFER_NLOHMANN_JSON_INCLUDE_DIR}/nlohmann/json.hpp")
-    message(FATAL_ERROR "nlohmann/json not found in ${TRANSFER_NLOHMANN_JSON_INCLUDE_DIR}. Run Scripts/<Windows|Apple>/SetupDependencies first.")
-endif()
-target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE "${TRANSFER_NLOHMANN_JSON_INCLUDE_DIR}")
-
-# For now, level files are exported to and imported from a folder in the repo (Levels/LevelFolders.hpp)
-target_compile_definitions(${PROJECT_NAME} PRIVATE TRANSFER_LEVELS_FOLDER="${CMAKE_SOURCE_DIR}/Transfer Levels")
-
-# ----------------------------------
-# Link libraries
-# ----------------------------------
-target_link_libraries(${PROJECT_NAME}
-    PRIVATE
-        DynamoEngine
-        ${SDL3_LIBS}
-)
+target_link_libraries(${PROJECT_NAME} PRIVATE TransferLib)
 
 # ----------------------------------
 # Post-build steps
@@ -236,9 +235,10 @@ add_custom_target(buildTransfer
 
 
 # ----------------------------------
-# Unit tests (googletest) -- off for game builds; Scripts/<Windows|Apple>/RunTests turns them on
+# Unit tests (googletest) -- off for game builds; Scripts/<Windows|Apple>/RunTests turns them on.
+# Two binaries: DynamoEngineTests (Tests/DynamoEngine) and TransferTests (Tests/Game).
 # ----------------------------------
-option(TRANSFER_BUILD_TESTS "Build the TransferTests unit test executable" OFF)
+option(TRANSFER_BUILD_TESTS "Build the unit test executables (DynamoEngineTests, TransferTests)" OFF)
 
 if(TRANSFER_BUILD_TESTS)
     if(POLICY CMP0135)
@@ -255,48 +255,40 @@ if(TRANSFER_BUILD_TESTS)
     FetchContent_MakeAvailable(googletest)
 
     enable_testing()
+    include(GoogleTest)
 
-    # Tests + every engine source. Engine code must build without any game code -- if this target
-    # fails to link, something in DynamoEngine/ reached into the game.
-    file(GLOB_RECURSE TEST_SRC_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Tests/*.cpp")
-    file(GLOB_RECURSE ENGINE_SRC_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Transfer/src/DynamoEngine/*.cpp")
-
-    if(TEST_SRC_FILES)
-        add_executable(TransferTests ${TEST_SRC_FILES})
-        target_include_directories(TransferTests PRIVATE
-            "${CMAKE_SOURCE_DIR}/Transfer/src"  # engine / game headers:  #include "DynamoEngine/..."
-            "${CMAKE_SOURCE_DIR}/Tests"         # test utilities:         #include "TestingUtilities/..."
-        )
-        # A real font for the FontAtlas tests
-        target_compile_definitions(TransferTests PRIVATE
-            TRANSFER_TEST_FONT_PATH="${CMAKE_SOURCE_DIR}/Transfer/Assets/Fonts/SpaceMono-Regular.ttf")
-        target_link_libraries(TransferTests PRIVATE GTest::gtest_main DynamoEngine)
-        target_link_libraries(TransferTests PRIVATE ${SDL3_LIBS})
-
-        # The game sources Tests/Game needs, listed by hand (none are engine code, so the engine check above holds)
-        target_sources(TransferTests PRIVATE
-            "${CMAKE_SOURCE_DIR}/Transfer/src/Camera/ShipCamera.cpp"
-            "${CMAKE_SOURCE_DIR}/Transfer/src/Levels/LevelFile.cpp"
-            "${CMAKE_SOURCE_DIR}/Transfer/src/Player/Starship.cpp"
-            "${CMAKE_SOURCE_DIR}/Transfer/src/Systems/Rendering/StarLayers.cpp"
-        )
-        target_include_directories(TransferTests SYSTEM PRIVATE "${TRANSFER_NLOHMANN_JSON_INCLUDE_DIR}")
+    # One test binary per folder in Tests/: googletest, the Tests/ include path (TestingUtilities), the Windows DLL
+    # copy and test discovery. The caller links what the tests need.
+    function(transfer_add_test_binary target_name tests_folder)
+        file(GLOB_RECURSE test_src_files CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Tests/${tests_folder}/*.cpp")
+        add_executable(${target_name} ${test_src_files})
+        target_include_directories(${target_name} PRIVATE "${CMAKE_SOURCE_DIR}/Tests") # #include "TestingUtilities/..."
+        target_link_libraries(${target_name} PRIVATE GTest::gtest_main)
 
         # Windows finds DLLs next to the .exe, and gtest_discover_tests RUNS the exe right after
         # linking to list the tests -- so the SDL DLLs must be copied first (same copy as the game's).
         if(WIN32)
-            add_custom_command(TARGET TransferTests POST_BUILD
+            add_custom_command(TARGET ${target_name} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    $<TARGET_RUNTIME_DLLS:TransferTests> $<TARGET_FILE_DIR:TransferTests>
+                    $<TARGET_RUNTIME_DLLS:${target_name}> $<TARGET_FILE_DIR:${target_name}>
                 COMMAND_EXPAND_LISTS
             )
         endif()
 
-        include(GoogleTest)
-        gtest_discover_tests(TransferTests)
-    else()
-        message(STATUS "TransferTests: no test sources in Tests yet, skipping the test target")
-    endif()
+        gtest_discover_tests(${target_name})
+    endfunction()
+
+    # Engine tests link the engine ONLY. Engine code must build without any game code -- if this target
+    # fails to link, something in DynamoEngine/ reached into the game.
+    transfer_add_test_binary(DynamoEngineTests DynamoEngine)
+    target_link_libraries(DynamoEngineTests PRIVATE DynamoEngine)
+    # A real font for the FontAtlas tests
+    target_compile_definitions(DynamoEngineTests PRIVATE
+        TRANSFER_TEST_FONT_PATH="${CMAKE_SOURCE_DIR}/Transfer/Assets/Fonts/SpaceMono-Regular.ttf")
+
+    # Game tests link all game code, so new game files need no edits here
+    transfer_add_test_binary(TransferTests Game)
+    target_link_libraries(TransferTests PRIVATE TransferLib)
 endif()
 
 # ----------------------------------
