@@ -2,11 +2,17 @@
 
 #include "PhysicsSystem.hpp"
 
+#include "Constants/Core/ProfilerConstants.hpp"
+#include "Constants/Physics/CollisionConstants.hpp"
+#include "Constants/Physics/FragmentConstants.hpp"
+#include "Constants/Physics/GlobalForceConstants.hpp"
+#include "Constants/Physics/GravBodyLimitConstants.hpp"
+#include "Constants/Physics/HeatConstants.hpp"
+#include "Constants/Physics/PhysicsTimingConstants.hpp"
 #include "DynamoEngine/Constants/GlobalConstants.hpp"
 #include "DynamoEngine/Math/DeterministicMath.hpp"
 #include "DynamoEngine/Math/DeterministicRandom.hpp"
 #include "Systems/Physics/FragmentLayout.hpp"
-#include "Systems/Physics/PhysicsConstants.hpp"
 #include "Systems/Physics/Thermodynamics.hpp"
 #include "Utilities/CustomMathUtilities.hpp"
 
@@ -26,7 +32,7 @@ static uint64_t bodyRandomKey(const UniverseState& universe_state, const Gravita
     return key;
 }
 
-PhysicsSystem::PhysicsSystem() : m_profiler(PROFILER_WINDOW_FRAMES), m_worker_pool(PHYSICS_HELPER_THREADS)
+PhysicsSystem::PhysicsSystem() : m_profiler(PROFILER_AVERAGING_WINDOW_FRAMES), m_worker_pool(PHYSICS_HELPER_THREADS)
 {
     // The F5 overlay's rows, in this order
     m_profile.planet_collisions = m_profiler.addSection("Coll: planets");
@@ -61,9 +67,9 @@ void PhysicsSystem::advanceUniverseState(UniverseState& universe_state, const Sh
 
         // Neighbors next to each other in memory, so the debris pair pass reads nearby memory. FIRST, before anything
         // keeps particle indices for later in the tick (rememberCollisionBoxSides does). Every
-        // DEBRIS_SORT_INTERVAL_TICKS ticks: the order stays nearly right in between.
+        // PARTICLE_SORT_INTERVAL_TICKS ticks: the order stays nearly right in between.
         m_ticks_since_debris_sort += 1;
-        if (m_ticks_since_debris_sort >= DEBRIS_SORT_INTERVAL_TICKS)
+        if (m_ticks_since_debris_sort >= PARTICLE_SORT_INTERVAL_TICKS)
         {
             DynamoEngine::ProfileScope sort_timer(m_profiler, m_profile.debris_sort);
             m_particle_grid.sortByCell(universe_state.particles);
@@ -93,7 +99,7 @@ void PhysicsSystem::integrateUniversePhysics(UniverseState& universe_state, Debr
 {
     integrateStep(universe_state, BodyGroup::PlanetsAndShip, PHYSICS_TIME_STEP, debris_contacts);
 
-    // The debris: DEBRIS_SUBSTEPS shorter steps of the same algorithm. Drawing interpolates over the whole tick, so
+    // The debris: PARTICLE_SUBSTEPS shorter steps of the same algorithm. Drawing interpolates over the whole tick, so
     // previous_position goes back to where each particle started before any of the integration takes place.
     std::vector<GravitationalBody>& particles = universe_state.particles;
     m_debris_tick_start_positions.resize(particles.size());
@@ -101,9 +107,9 @@ void PhysicsSystem::integrateUniversePhysics(UniverseState& universe_state, Debr
     {
         m_debris_tick_start_positions[i] = particles[i].position;
     }
-    for (int substep = 0; substep < DEBRIS_SUBSTEPS; ++substep)
+    for (int substep = 0; substep < PARTICLE_SUBSTEPS; ++substep)
     {
-        integrateStep(universe_state, BodyGroup::Debris, PHYSICS_TIME_STEP / DEBRIS_SUBSTEPS, debris_contacts);
+        integrateStep(universe_state, BodyGroup::Debris, PHYSICS_TIME_STEP / PARTICLE_SUBSTEPS, debris_contacts);
     }
     for (size_t i = 0; i < particles.size(); ++i)
     {
@@ -1355,7 +1361,7 @@ void PhysicsSystem::createMacroBody(UniverseState& universe_state, const SpawnPr
         return;
     }
     // The planet cap (planets stay few; their traced lines are sized for at most this many)
-    if (macro_bodies.size() >= MAX_MACRO_BODIES)
+    if (macro_bodies.size() >= MACRO_BODY_COUNT_CAP)
     {
         return;
     }
@@ -1446,7 +1452,7 @@ void PhysicsSystem::cleanupParticles(UniverseState& universe_state)
                                   [](const GravitationalBody& p)
                                   {
                                       return p.is_marked_for_deletion || firstWithinEpsilonOfSecond(p.mass, 0.0) ||
-                                             p.radius < MIN_PARTICLE_RADIUS;
+                                             p.radius < SURVIVING_PARTICLE_RADIUS_FLOOR;
                                   });
 
     // 2. Use vector::erase to destroy the elements in the range
@@ -1495,7 +1501,7 @@ void PhysicsSystem::applyShipInputPhysics(UniverseState& universe_state, const S
 bool PhysicsSystem::hasRoomForParticles(const UniverseState& universe_state, size_t new_particle_count) const
 {
     size_t potential_particles = potentialParticleCount(universe_state);
-    return (potential_particles + new_particle_count) <= MAX_LIVE_PARTICLES;
+    return (potential_particles + new_particle_count) <= PARTICLE_COUNT_CAP;
 }
 
 size_t PhysicsSystem::potentialParticleCount(const UniverseState& universe_state) const

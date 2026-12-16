@@ -99,7 +99,8 @@ cd "$BUILD_DIR"
 
 # --- Run CMake and build ---
 cmake .. -DCMAKE_BUILD_TYPE=$BUILD_TYPE
-cmake --build .
+# --parallel: compile on every core (without it, cmake --build compiles one file at a time)
+cmake --build . --parallel "$(sysctl -n hw.ncpu)"
 
 cd ..
 

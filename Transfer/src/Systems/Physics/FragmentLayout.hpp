@@ -9,8 +9,8 @@
 #include <cstdint>
 #include <vector>
 
-// How many particles `body` breaks into: as many as fit while each stays at least MIN_PARTICLE_RADIUS, but no more
-// than max_count (and always at least 1)
+// How many particles `body` breaks into: as many as fit while each stays at least SURVIVING_PARTICLE_RADIUS_FLOOR, but
+// no more than max_count (and always at least 1)
 uint32_t survivableFragmentCount(const GravitationalBody& body, uint32_t max_count);
 
 // Appends the particles `body` breaks into to fragments_out: a sunflower (Vogel) spiral filling the body's circle, its

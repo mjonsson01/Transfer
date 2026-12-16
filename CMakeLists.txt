@@ -21,6 +21,14 @@ else()
 endif()
 
 # ----------------------------------
+# Parallel builds: the build scripts pass --parallel <core count> to cmake --build. That covers Mac (make) and, on
+# Windows, building several projects at once. /MP: MSVC also compiles the files WITHIN a project in parallel.
+# ----------------------------------
+if(MSVC)
+    add_compile_options(/MP)
+endif()
+
+# ----------------------------------
 # Collect source files
 # ----------------------------------
 # Game code: everything in Transfer/src except the engine (its own library) and main.cpp (the exe's only source).

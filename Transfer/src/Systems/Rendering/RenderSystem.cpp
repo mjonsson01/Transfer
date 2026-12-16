@@ -7,6 +7,12 @@
 
 #include <random>
 
+#include "Constants/Core/WindowControlConstants.hpp"
+#include "Constants/Physics/FragmentConstants.hpp"
+#include "Constants/Physics/PhysicsTimingConstants.hpp"
+#include "Constants/Physics/TrajectoryConstants.hpp"
+#include "Constants/Rendering/GPUBufferSizeConstants.hpp"
+#include "Constants/Rendering/StarLayerConstants.hpp"
 #include "DynamoEngine/Constants/GlobalConstants.hpp"
 
 namespace
@@ -342,7 +348,7 @@ void RenderSystem::uploadUnifiedBodies(GameState& game_state, UIState& ui_state,
     // buffers (doubling, so it happens rarely) and say so, instead of hiding bodies or writing past the buffer.
     if (m_unified_body_vertices.size() > m_unified_body_capacity)
     {
-        uint32_t new_capacity = std::max(m_unified_body_capacity, INITIAL_UNIFIED_BODY_CAPACITY);
+        uint32_t new_capacity = std::max(m_unified_body_capacity, INITIAL_BODY_GPU_BUFFER_CAPACITY);
         while (new_capacity < m_unified_body_vertices.size())
         {
             new_capacity *= 2;
@@ -808,45 +814,7 @@ CameraConstants RenderSystem::buildCameraConstants(const CameraState& camera_sta
     camera_constants.padding1 = 0.0f;
     return camera_constants;
 }
-// Smooth interpolation color lookup function
-
 // --------- RENDER UTILITY HELPERS --------- //
-// Need to rework to fix constant calls (store color in grav body) and also fix beyond max mass opacity.
-SDL_Color RenderSystem::getColorForProperty(const GravitationalBody& body)
-// NEED TO OPTIMIZE OUT CONSTANT ACCESS
-{
-    // 1. The "Event Horizon" (Beyond Max Mass)
-    double abs_mass = std::abs(body.mass);
-    // std::cout << "body.mass: " << body.mass << std::endl;
-
-    if (abs_mass > MAX_MASS)
-        return SDL_Color{0, 0, 0, 255};
-
-    // 2. The Scaling Factor
-    // Power of 0.1 stretches the scale so 10^3 and 10^12 actually look different.
-    static const double exponent = 0.1;
-    static const double max_scaled = std::pow(MAX_MASS, exponent);
-    double t = std::pow(abs_mass, exponent) / max_scaled;
-    t = std::clamp(t, 0.0, 1.0);
-
-    Uint8 r = 0, g = 0, b = 0;
-
-    if (body.mass < 0)
-    {
-        r = static_cast<Uint8>(100 + (155 * t));
-        g = static_cast<Uint8>(200 * std::pow(t, 3)); // Adds "heat" (yellowish) at high mass
-        b = static_cast<Uint8>(200 * std::pow(t, 5)); // Becomes white at the very limit
-    }
-    else
-    {
-        r = static_cast<Uint8>(200 * std::pow(t, 5));
-        g = static_cast<Uint8>(200 * std::pow(t, 3));
-        b = static_cast<Uint8>(100 + (155 * t));
-    }
-
-    Uint8 opacity = (body.is_macro_ghost || !body.is_collidable) ? 175 : 255;
-    return SDL_Color{r, g, b, opacity};
-}
 bool RenderSystem::createUnifiedBodyBuffers(uint32_t capacity)
 {
     // SDL frees these once the GPU has finished with them, so releasing while last frame's draw may still be
@@ -882,7 +850,7 @@ bool RenderSystem::createUnifiedBodyBuffers(uint32_t capacity)
 void RenderSystem::createUnifiedBodyGPUBufferAndPipeline()
 {
     // Reserved at full size up front, so normal play never reallocates
-    createUnifiedBodyBuffers(INITIAL_UNIFIED_BODY_CAPACITY);
+    createUnifiedBodyBuffers(INITIAL_BODY_GPU_BUFFER_CAPACITY);
 
     SDL_GPUShader* vert_shader = loadShader(m_gpu, "Shaders/UnifiedGravBody.vert", 0, 1);
     SDL_GPUShader* frag_shader = loadShader(m_gpu, "Shaders/UnifiedGravBody.frag", 0, 0);
@@ -1853,7 +1821,8 @@ void RenderSystem::appendTrajectoryTip(const TracedPath& path, std::vector<Traje
 
 void RenderSystem::uploadTrajectoryLines(SDL_GPUCommandBuffer* cmdbuf)
 {
-    // Never upload more than the buffers hold (PhysicsConstants.hpp checks the worst case fits, so this is a bug guard)
+    // Never upload more than the buffers hold (TrajectoryConstants.hpp checks the worst case fits, so this is a bug
+    // guard)
     uint32_t room = MAX_TRAJECTORY_LINE_VERTICES - m_trajectory_uploaded_vertex_count;
     if (m_trajectory_new_vertices.size() > room)
     {

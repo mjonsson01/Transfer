@@ -45,7 +45,7 @@ git (`git log -p -- Notes/CLAUDE_NOTES.md`). master is at `9438798` (PR 42). Cur
 - Readability first: plain, explicit code over clever code. No variadic templates, perfect forwarding or `std::optional`
   (use a named sentinel: `static constexpr int NO_OPTION = -1;`). Explain any new syntax piece by piece.
 - Short comments that explain the non-obvious *why* (not paragraphs). A rule shared between two places is written on both sides
-  (e.g. the VisorView <-> shader numbers, the temperature colors in the shader <-> VisorKey.cpp).
+  (e.g. the VisorView <-> shader numbers, the temperature colors in the shader <-> VisorKeyConstants.hpp).
 - Named aliases for callbacks (`using UIAction = std::function<void()>;`), named setters (`setOnClick`), and
   **create -> configure -> hand over** (`make_unique`, setters, then `addChild(std::move(ptr))`).
 - One source of truth: derive values instead of storing copies (widgets pull their values every frame through sources).
@@ -82,8 +82,10 @@ git (`git log -p -- Notes/CLAUDE_NOTES.md`). master is at `9438798` (PR 42). Cur
     folder needs a `transfer_add_test_binary` call. Windows .bat change untested.
   - `TidyEngine`: clang-tidy over the engine only (VS Code checks everything).
   - `CheckDeterminism [nobuild|update]`: builds Release, runs `--determinism-check`, diffs against
-    `Notes/determinism_check_mac.txt`. The Windows .bat is still untested.
-- Quick incremental build: `cmake --build build -j8`.
+    `Notes/determinism_check_mac.txt`. The Windows .bat is still untested. Reference refreshed 2026-12-15 (commit after
+    6d62b0a) as the baseline for the refactor: every refactor step must MATCH it.
+- All build scripts compile in parallel (`--parallel <core count>`; MSVC also gets `/MP` in CMakeLists). Windows untested.
+- Quick incremental build: `cmake --build build -j12`.
 - Harnesses (real PhysicsSystem, no GPU): `Notes/drafts/Harnesses/` (README = build recipe + what each checks). GOTCHA: .gitignore
   ignores `Notes/drafts/`, so only force-added files travel between machines.
 - Mac packaging: Release `TransferGame.app` with SDL dylibs in Contents/Frameworks, ad-hoc signed LAST by the SignAppBundle target
@@ -105,14 +107,23 @@ Transfer/src/
   Core/              Game, GameState, UIState, PhysicsThread, DeterminismCheck
   Systems/
     Physics/         PhysicsSystem, TrajectoryPrediction.cpp, VelocityVerletIntegration, Thermodynamics, UniverseState,
-                     Trajectories, SpawnSettings, GravitationalBody(+Pair), FragmentLayout, UniformParticleGrid, PhysicsConstants
+                     Trajectories, SpawnSettings, GravitationalBody(+Pair), FragmentLayout, UniformParticleGrid
     Rendering/       RenderSystem, GPUTypes, CameraData, TwinklingStars
     Input/           InputSystem, PlayerInput
     Audio/           AudioSystem, MusicModeEnum, SoundEffect
   Camera/            CameraState, CameraTransform, CameraLimits
   Player/            Player, Starship
-  Scenes/            TransferScenes, SpawnPresetBar, VisorKey
-  Constants/         EngineConstants, GameSystemConstants
+  Scenes/            TransferScenes, SpawnPresetBar, VisorKey, ColorKey (the color-scale struct VisorKey draws)
+  Constants/         ALL game constants, in subfolders named like the source folders; every file named <Topic>Constants
+                     (singular topic). One topic per file, and each code file includes only the ones it uses.
+    Core/            FeatureToggle, WindowControl, RenderTiming, SimulationSpeed, Profiler
+    Camera/          Camera
+    Physics/         PhysicsTiming, GlobalForce (G; electrostatics later), Collision, Heat, Fragment, Trajectory,
+                     GravBodyLimit, CollidableObject
+    Rendering/       GPUBufferSize, StarLayer
+    Player/          Starship (class constants moved out get a class prefix: STARSHIP_DRY_MASS)
+    Scenes/          UIColor (the game UI palette, by role), UserGravBodySpawnPreset, SpawnPresetBar, VisorKey
+    Levels/          LevelFile
   Utilities/         CustomMathUtilities, SystemPathUtility
   HLSL/, DynamoEngine/ (incl. Math/DeterministicMath, Threading/WorkerPool, Debug/FrameProfiler, Physics/Collision2D)
 ```
@@ -152,14 +163,14 @@ The UI handles the LEFT button only (see open threads).
 in planning mode), trajectory lines (append-only upload), debug lines, UI. Per-frame uploads use `cycle = true`.
 
 **Visor** (`CameraState::visor_view`, numbers must match the shader's `VIEW_*`): Mass and Temperature are real (temperature = 11
-stops from 3 K to 300,000 K in `temperatureColor`, matching VisorKey.cpp). Check the shader before assuming Realistic / Charge are done.
+stops from 3 K to 300,000 K in `temperatureColor`, matching VisorKeyConstants.hpp). Check the shader before assuming Realistic / Charge are done.
 
 **Physics summary**
 - Velocity Verlet KDK; collisions before integration; gravity planet-planet and particle-planet only (no particle-particle), Plummer softening.
-- Debris broadphase: hashed `UniformParticleGrid` (counting sort), particles re-sorted by cell every DEBRIS_SORT_INTERVAL_TICKS (8);
+- Debris broadphase: hashed `UniformParticleGrid` (counting sort), particles re-sorted by cell every PARTICLE_SORT_INTERVAL_TICKS (8);
   one sequential debris pair pass per tick with alternating sweep direction.
 - Shattering: Vogel-spiral fragments, `min(800, (0.75 R)^2)` particles of radius `0.75 R / sqrt(count)`.
-- Particle budget: MAX_LIVE_PARTICLES = 48,000, each planet reserves 800; only player spawns are checked. MAX_MACRO_BODIES = 60.
+- Particle budget: PARTICLE_COUNT_CAP = 48,000, each planet reserves 800; only player spawns are checked. MACRO_BODY_COUNT_CAP = 60.
 - Heat (`Thermodynamics.cpp`): only `has_thermodynamics` bodies change temperature. Impact heat (shatters, merges, bounces),
   conduction between touching bodies, Newton cooling to 3 K (tau = COOLING_SECONDS_PER_RADIUS 6 s per px of radius). Bounciness
   depends on temperature (molten soft, vapor stiff again).
@@ -171,7 +182,7 @@ stops from 3 K to 300,000 K in `temperatureColor`, matching VisorKey.cpp). Check
   While a planet is being placed, the ship line comes from the placement preview's own prediction (its ship feels the new
   planet, no extra cost); on release `handOverSpawnPreviewToShipPreview` carries it on and holds it (SPAWN_HANDOVER_SECONDS)
   until the real planet arrives from the physics thread, so the line doesn't snap back for a frame or two.
-  Each preview has its own switch in GameSystemConstants.hpp: SHOW_PLANET_PREVIEW_TRAJECTORY, SHOW_SHIP_PREVIEW_TRAJECTORY (both true).
+  Each preview has its own switch in FeatureToggleConstants.hpp: PREVIEW_INTEGRATED_PATH_GRAV_BODY, PREVIEW_INTEGRATED_PATH_SHIP (both true).
 
 ---
 
@@ -225,7 +236,38 @@ stops from 3 K to 300,000 K in `temperatureColor`, matching VisorKey.cpp). Check
 - Marco's editor formatter can reflow long trailing comments into code; put comments on their own line above a field.
 - Always compute screen/world sizes from HIS screen (MacBook, 1512 x 982 points), not 1920 x 1080. He's on a trackpad.
 
+**Refactor plan (RefactorEffort branch, agreed with Marco 2026-12-16; game first, engine after)**
+0. Done: determinism reference refreshed (every step must MATCH it), parallel builds.
+1. Done: constants split by topic into Constants/<Folder>/<Topic>Constants.hpp. The .cpp-local constants (~110, most in
+   TransferScenes, RenderSystem, StarLayers) move into Constants/ with each system's split (step 3): e.g. RenderSystem's
+   trajectory line colors -> Constants/Rendering/TrajectoryLineConstants, its debug overlay colors -> DebugOverlayConstants. Still wide: GravitationalBody.hpp
+   (SPAWN_TEMPERATURE), UIState.hpp (TARGET_FPS, SPAWN_PRESET_COUNT, VIEW_DEBUG) and CameraState.hpp (screen size, startup
+   zoom) use constants as field defaults, so many files see them: move those defaults into constructors in step 4.
+2. Game lint: own .clang-tidy (start from the engine's rules), engine and game run separately, full run every build until the
+   cleanup is done, then only files changed vs master. Fix findings system by system.
+3. System file splits, moves only (bodies unchanged): one naming table per system (old -> new name, one line each) for Marco
+   to edit first. PhysicsSystem, then RenderSystem (one file per thing drawn), TransferScenes (one per scene), InputSystem.
+4. Readability pass, separate commits from the moves: high-level methods read like a story, one job per function.
+5. Boundary rework (new determinism reference; check by eye).
+6. Engine cleanup. Includes one widget color theme: UIButton and UIDropdown repeat the same 4 colors, UICheckbox and
+   UISlider the same grays (the engine can't use the game's Constants/Scenes/UIColorConstants).
+Rules: no enums inside classes; plain math goes into the engine math library (cleaned up in step 6); a question about one
+object = a method on it; a system step = a private member; a helper lives in the file of the behavior it serves.
+Naming: "particle" = any body in the particle list (user clusters too); "collision debris" only for code that makes
+fragments; no "debris" as a synonym (BodyGroup::Debris -> Particles, DebrisContacts -> ParticleContacts, ...).
+Boundary design: Boundary = ONE straight edge (start, end, BoundaryContactBehavior { Bounce, Stick }, restitution; Stick
+stops the body dead, ignoring restitution; per-side behavior later). Always two-sided (no passing through); judged from
+positions remembered at tick start (rememberPositionsAtTickStart, also in prediction ticks; bodies made mid-tick fall
+back to previous_position); small rounded corners (BOUNDARY_CORNER_ROUNDING_RADIUS). A list of Boundaries in the
+universe; the test scene's box = a builder that writes 4 edges. Functions: resolveAllBoundaryContacts(universe_state,
+group) -> resolveGravBodyBoundaryContacts(body, boundaries) -> resolveGravBodyContactWithBoundary(body, boundary), and
+resolveShipBoundaryContacts / resolveShipContactWithBoundary. World size moves to UniverseBoundaryConstants (today it's
+computed from the display size / MIN_ZOOM; the camera's zoom-out limit should follow from the world instead).
+
 **Open: physics**
+- **TRY: alternate the processing order every tick to stop angular spin-up (Marco, 2026-12-15).** Debris-debris contacts
+  already alternate (`m_sweep_debris_backward`); macro-macro and macro-particle collisions still run in one fixed order,
+  a possible source of a consistent spin bias. Changes the physics: needs a determinism reference update if kept.
 - Fluid look: the target is planet collisions of mixed sizes/masses at much higher particle density so they look liquid. Discuss
   general fluid-solver options (see PHYSICS_REQUIREMENTS.md "To build / try"). Debris blob rendering was liked and is parked as a draft.
 - Density / speed: thread the debris pair pass (cell coloring or staggered threads), aiming for 100k particles at 1x. Results must
@@ -299,6 +341,11 @@ stops from 3 K to 300,000 K in `temperatureColor`, matching VisorKey.cpp). Check
   "Camera: Starship out of bounds". Near the world's edge keepViewInsideWorld still wins (the ship sits off center).
 
 **Open: features (let Marco pick the order)**
+- **Reset world to its initial state (Marco, 2026-12-16).** Back to how the world was when it was set up, whether from a
+  level file or a blank start, including the ship back at its starting position and heading.
+- **Collidable objects built from boundaries (Marco, 2026-12-16).** A CollidableObject = a list of Boundaries that join
+  end to start into a closed shape, with an ObjectCollisionBehavior (Bounce, Stick, AlwaysPop, AlwaysAbsorb). After the
+  boundary rework (refactor plan).
 - **Keyboard text input (UI text field):** first use is naming a level export. The engine already forwards SDL text events
   (InputEventType::TextInput); still needed are a text field widget, focus handling, and SDL_StartTextInput / SDL_StopTextInput.
 - **Edit bodies in planning mode:** for NEWLY INSTANTIATED bodies only (spawned while planning, not bodies already in the world),
@@ -322,7 +369,7 @@ stops from 3 K to 300,000 K in `temperatureColor`, matching VisorKey.cpp). Check
 - Feedback when a spawn is refused (budget full): sound / flash / text. Level design will set per-level body limits.
 - Velocity arrows on fast bodies can get very long: cap their length or scale them separately if it clutters.
 - Tuning without recompiling (Marco likes this, later): move feel values (camera times, look-ahead, thrust, UI timings, colors)
-  out of GameSystemConstants.hpp into a JSON tuning file (nlohmann/json is already in), reloaded on a key press while playing;
+  out of the Constants/ headers into a JSON tuning file (nlohmann/json is already in), reloaded on a key press while playing;
   maybe later an F-key debug panel with live sliders (the UI sliders exist). Meanwhile, group related constants (e.g. a
   CameraTuning struct) instead of one flat list. Engine limits (timestep, buffer sizes) stay compiled constants.
 - Mark thermo-off bodies visually (e.g. a faint outline).

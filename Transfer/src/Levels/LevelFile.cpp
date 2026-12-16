@@ -3,7 +3,8 @@
 #include "Levels/LevelFile.hpp"
 
 // Custom Imports
-#include "Constants/EngineConstants.hpp"
+#include "Constants/Levels/LevelFileConstants.hpp"
+#include "Constants/Physics/GravBodyLimitConstants.hpp"
 
 // Third-party Imports
 #include <SDL3/SDL_iostream.h>
@@ -295,9 +296,9 @@ static UniverseState universeFromJson(const Json& file_json)
     shipFromJson(universe_json.at("ship"), universe);
 
     const Json& macro_bodies_json = universe_json.at("macro_bodies");
-    if (macro_bodies_json.size() > MAX_MACRO_BODIES)
+    if (macro_bodies_json.size() > MACRO_BODY_COUNT_CAP)
     {
-        throw std::runtime_error("more than " + std::to_string(MAX_MACRO_BODIES) + " planets");
+        throw std::runtime_error("more than " + std::to_string(MACRO_BODY_COUNT_CAP) + " planets");
     }
     for (const Json& body_json : macro_bodies_json)
     {
@@ -305,9 +306,9 @@ static UniverseState universeFromJson(const Json& file_json)
     }
 
     const Json& particles_json = universe_json.at("particles");
-    if (particles_json.size() > MAX_LIVE_PARTICLES)
+    if (particles_json.size() > PARTICLE_COUNT_CAP)
     {
-        throw std::runtime_error("more than " + std::to_string(MAX_LIVE_PARTICLES) + " particles");
+        throw std::runtime_error("more than " + std::to_string(PARTICLE_COUNT_CAP) + " particles");
     }
     universe.particles.reserve(particles_json.size());
     for (const Json& row : particles_json)

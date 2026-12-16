@@ -9,8 +9,9 @@
 #include "Systems/Physics/PhysicsSystem.hpp"
 
 // Custom Imports
-#include "Constants/GameSystemConstants.hpp"
-#include "Systems/Physics/PhysicsConstants.hpp"
+#include "Constants/Core/FeatureToggleConstants.hpp"
+#include "Constants/Physics/PhysicsTimingConstants.hpp"
+#include "Constants/Physics/TrajectoryConstants.hpp"
 
 // Standard Library Imports
 #include <chrono>
@@ -92,7 +93,7 @@ void PhysicsSystem::updateTrajectories(float frame_seconds, const UniverseState&
     }
 
     // The placement preview runs on its own, with or without the traced lines
-    if (SHOW_PLANET_PREVIEW_TRAJECTORY)
+    if (PREVIEW_INTEGRATED_PATH_GRAV_BODY)
     {
         updateSpawnPreviewTrajectory(universe_state, player_input, ui_state.spawnSettings(), trajectories);
     }
@@ -119,7 +120,7 @@ void PhysicsSystem::updateTrajectories(float frame_seconds, const UniverseState&
     // No traced lines: the ship's own preview shows where the burn goes. With them, the traced ship line already does.
     if (trajectories.status == TraceStatus::Idle)
     {
-        if (SHOW_SHIP_PREVIEW_TRAJECTORY)
+        if (PREVIEW_INTEGRATED_PATH_SHIP)
         {
             updateShipPreviewTrajectory(universe_state, frame_seconds, trajectories);
         }
@@ -317,7 +318,7 @@ void PhysicsSystem::clearSpawnPreviewTrajectory(Trajectories& trajectories)
 
 bool PhysicsSystem::showsShipPreview(const UniverseState& universe_state, const Trajectories& trajectories) const
 {
-    return SHOW_SHIP_PREVIEW_TRAJECTORY && universe_state.has_ship && trajectories.status == TraceStatus::Idle;
+    return PREVIEW_INTEGRATED_PATH_SHIP && universe_state.has_ship && trajectories.status == TraceStatus::Idle;
 }
 
 void PhysicsSystem::handOverSpawnPreviewToShipPreview()

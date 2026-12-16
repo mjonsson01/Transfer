@@ -2,8 +2,9 @@
 #include "Scenes/LagrangeDemo.hpp"
 
 // Custom Imports
-#include "Constants/GameSystemConstants.hpp"
-#include "Systems/Physics/PhysicsConstants.hpp"
+#include "Constants/Camera/CameraConstants.hpp"
+#include "Constants/Core/WindowControlConstants.hpp"
+#include "Constants/Physics/GlobalForceConstants.hpp"
 
 // Standard Library Imports
 #include <cmath>

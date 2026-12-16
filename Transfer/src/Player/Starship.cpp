@@ -1,7 +1,8 @@
 // File: Transfer/src/Player/Starship.cpp
 #include "Starship.hpp"
 
-#include "Systems/Physics/PhysicsConstants.hpp"
+#include "Constants/Physics/PhysicsTimingConstants.hpp"
+#include "Constants/Player/StarshipConstants.hpp"
 
 #include "DynamoEngine/Constants/GlobalConstants.hpp"
 #include "DynamoEngine/Math/DeterministicMath.hpp"
@@ -66,12 +67,12 @@ std::vector<DynamoEngine::Vector2D> Starship::collisionPolygon() const
 {
     std::vector<DynamoEngine::Vector2D> corners;
     corners.reserve(6);
-    for (const DynamoEngine::Vector2D& corner_px : HITBOX_CORNERS_PX)
+    for (const DynamoEngine::Vector2D& corner_px : STARSHIP_HITBOX_CORNERS_PX)
     {
         // Image pixels -> offset from the sprite's center, in world units: the image's center is (0, 0), and the
         // whole image spans shipSize, exactly like the sprite's square
         DynamoEngine::Vector2D offset =
-            (corner_px / HITBOX_IMAGE_SIZE_PX - DynamoEngine::Vector2D(0.5, 0.5)) * double(m_ship_size);
+            (corner_px / STARSHIP_HITBOX_IMAGE_SIZE_PX - DynamoEngine::Vector2D(0.5, 0.5)) * double(m_ship_size);
         corners.push_back(center() + rotatedOffset(offset)); // same center as the sprite
     }
     return corners;
@@ -84,14 +85,14 @@ void Starship::applyThrust(const ShipControls& controls)
 
 void Starship::adjustThrottle(int direction, double seconds)
 {
-    // W pushes the throttle up, S pulls it down, at THROTTLE_CHANGE_PER_SECOND; with neither it stays where it is.
-    // No reverse thrust: S only goes down to 0 (to brake, turn around and burn).
-    m_throttle += direction * THROTTLE_CHANGE_PER_SECOND * seconds;
+    // W pushes the throttle up, S pulls it down, at STARSHIP_THROTTLE_CHANGE_PER_SECOND; with neither it stays where it
+    // is. No reverse thrust: S only goes down to 0 (to brake, turn around and burn).
+    m_throttle += direction * STARSHIP_THROTTLE_CHANGE_PER_SECOND * seconds;
     m_throttle = std::clamp(m_throttle, 0.0, 1.0);
 
     // An ACCELERATION along the nose, not a jump in velocity: the speed it adds depends on how long it's held,
     // and it's integrated together with gravity
-    m_thrust_acceleration = getPointingVector() * (m_throttle * THRUST_ACCELERATION);
+    m_thrust_acceleration = getPointingVector() * (m_throttle * STARSHIP_THRUST_ACCELERATION);
 }
 
 void Starship::placeAt(const DynamoEngine::Vector2D& top_left_position, const DynamoEngine::Vector2D& velocity,
@@ -111,10 +112,11 @@ void Starship::applyRotation(const ShipControls& controls) { turn(controls.rotat
 
 void Starship::turn(int direction, double seconds)
 {
-    // In ticks of time: exactly 1.0 for one tick (x / x is exact), so a tick turns by exactly TURN_PER_TICK, as before
+    // In ticks of time: exactly 1.0 for one tick (x / x is exact), so a tick turns by exactly STARSHIP_TURN_PER_TICK,
+    // as before
     const double ticks = seconds / static_cast<double>(PHYSICS_TIME_STEP);
     // NOTE: the sign is reversed on purpose because the y origin is in the upper left instead of lower left.
-    m_rotation -= direction * TURN_PER_TICK * ticks;
+    m_rotation -= direction * STARSHIP_TURN_PER_TICK * ticks;
 
     // Keep the rotation in a sane range to avoid float drift over time
     m_rotation = std::remainder(m_rotation, DynamoEngine::TWO_PI); // result in [-π, π]
@@ -230,11 +232,11 @@ void Starship::bounceOffBox(const DynamoEngine::Vector2D& box_min, const DynamoE
 double Starship::boundingRadius() const
 {
     double farthest = 0.0;
-    for (const DynamoEngine::Vector2D& corner_px : HITBOX_CORNERS_PX)
+    for (const DynamoEngine::Vector2D& corner_px : STARSHIP_HITBOX_CORNERS_PX)
     {
         // Same pixels -> world conversion as collisionPolygon (rotation doesn't change a distance from the center)
         DynamoEngine::Vector2D offset =
-            (corner_px / HITBOX_IMAGE_SIZE_PX - DynamoEngine::Vector2D(0.5, 0.5)) * double(m_ship_size);
+            (corner_px / STARSHIP_HITBOX_IMAGE_SIZE_PX - DynamoEngine::Vector2D(0.5, 0.5)) * double(m_ship_size);
         farthest = std::max(farthest, offset.magnitude());
     }
     return farthest;

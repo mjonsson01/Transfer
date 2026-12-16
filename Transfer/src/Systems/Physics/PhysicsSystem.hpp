@@ -48,8 +48,8 @@ class PhysicsSystem
     void cleanUp();
     // F5: how long each part of ONE physics tick takes. advanceUniverseState closes a profiler window entry after
     // every tick, so the numbers don't depend on how many ticks a frame runs; after each window of
-    // PROFILER_WINDOW_FRAMES ticks, profiler().takeNewReport() is true and report() has the rows. (The trajectory
-    // prediction runs once per frame, not per tick: the F4 overlay's Trajectories row times it.)
+    // PROFILER_AVERAGING_WINDOW_FRAMES ticks, profiler().takeNewReport() is true and report() has the rows. (The
+    // trajectory prediction runs once per frame, not per tick: the F4 overlay's Trajectories row times it.)
     DynamoEngine::FrameProfiler& profiler() { return m_profiler; }
     // This frame's spawn, undo and clear requests (PlayerInput::commands), with the spawn panel's settings
     void updateGravBodyInstantiations(UniverseState& universe_state, const PlayerInput& player_input,
@@ -73,7 +73,7 @@ class PhysicsSystem
         Skip,
         Resolve,
     };
-    // One tick of motion: the planets and the ship in one step, then the debris in DEBRIS_SUBSTEPS shorter steps
+    // One tick of motion: the planets and the ship in one step, then the debris in PARTICLE_SUBSTEPS shorter steps
     void integrateUniversePhysics(UniverseState& universe_state, DebrisContacts debris_contacts);
     // One step of `time_step` for the bodies in `group`: half kick, (debris contacts), move, forces, half kick, walls
     void integrateStep(UniverseState& universe_state, BodyGroup group, double time_step,
@@ -139,11 +139,11 @@ class PhysicsSystem
                                            std::vector<GravitationalBody>& fragments_out,
                                            uint32_t target_fragment_count, const DynamoEngine::Vector2D& impact_point,
                                            uint64_t random_key, double heat_energy);
-    // Particles alive now plus fragments waiting to join them (what MAX_LIVE_PARTICLES limits)
+    // Particles alive now plus fragments waiting to join them (what PARTICLE_COUNT_CAP limits)
     size_t liveParticleCount(const UniverseState& universe_state) const;
     // Live particles plus the worst case still to come: every macro body shattering into DEFAULT_FRAGMENT_COUNT
     size_t potentialParticleCount(const UniverseState& universe_state) const;
-    // Checks if there is room for a given number of new particles within the MAX_LIVE_PARTICLES limit
+    // Checks if there is room for a given number of new particles within the PARTICLE_COUNT_CAP limit
     bool hasRoomForParticles(const UniverseState& universe_state, size_t new_particle_count) const;
 
     // --- Gravity ---
@@ -239,7 +239,7 @@ class PhysicsSystem
     ProfilerSections m_profile;
     // True only during advanceUniverseState: the predictions run the same functions on copies, and must not be counted
     bool m_profiling_real_tick = false;
-    // Real ticks since the debris was last sorted by grid cell (see DEBRIS_SORT_INTERVAL_TICKS)
+    // Real ticks since the debris was last sorted by grid cell (see PARTICLE_SORT_INTERVAL_TICKS)
     int m_ticks_since_debris_sort = 0;
     // Flips every tick: the debris pair pass sweeps the list forward, then backward (handleParticleParticleCollisions)
     bool m_sweep_debris_backward = false;

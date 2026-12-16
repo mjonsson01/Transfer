@@ -62,7 +62,7 @@ class InputSystem
     SpawnProperties aimSpawn(bool is_cluster, bool with_velocity, const CameraState& camera_state) const;
 
     void updateVisor(CameraState& camera_state, UIState& ui_state); // tab cycles the visor view (with its sound)
-    // Number keys 1-4: a tap loads that spawn preset, a SPAWN_PRESET_HOLD_SECONDS hold saves the settings to it
+    // Number keys 1-4: a tap loads that spawn preset, a SPAWN_PRESET_HOLD_TO_SAVE_SECONDS hold saves the settings to it
     void updateSpawnPresets(UIState& ui_state, float frame_seconds);
     // Forgets a half-done hold (leaving the sandbox mid-hold mustn't count as a tap on the way back)
     void cancelSpawnPresetHold(UIState& ui_state);

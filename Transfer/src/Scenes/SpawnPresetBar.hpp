@@ -15,13 +15,6 @@ class SpawnPresetBar : public DynamoEngine::UIElement
 
     void draw(DynamoEngine::UIGeometryBuilder& builder) const override;
 
-    static constexpr float BOX_SIZE = 26.0f;
-    static constexpr float BOX_GAP = 6.0f;
-    static constexpr float LABEL_HEIGHT = 18.0f; // room for the small "Spawn Presets" text above the boxes
-    // The size the label and row need (for its placement)
-    static constexpr DynamoEngine::Vector2F SIZE = {SPAWN_PRESET_COUNT * BOX_SIZE + (SPAWN_PRESET_COUNT - 1) * BOX_GAP,
-                                                    LABEL_HEIGHT + BOX_SIZE};
-
   private:
     const UIState& m_ui_state; // the presets, the selected one and the held key
 };

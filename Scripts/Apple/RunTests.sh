@@ -17,5 +17,6 @@ if [[ -z "$(find Tests -name '*.cpp' 2>/dev/null)" ]]; then
     exit 0
 fi
 
-cmake --build "$BUILD_DIR" --target DynamoEngineTests TransferTests
+# --parallel: compile on every core
+cmake --build "$BUILD_DIR" --target DynamoEngineTests TransferTests --parallel "$(sysctl -n hw.ncpu)"
 ctest --test-dir "$BUILD_DIR" --output-on-failure "$@"

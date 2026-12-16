@@ -2,6 +2,9 @@
 #include "Systems/Physics/Thermodynamics.hpp"
 
 // Custom Imports
+#include "Constants/Physics/CollisionConstants.hpp"
+#include "Constants/Physics/HeatConstants.hpp"
+#include "Constants/Physics/PhysicsTimingConstants.hpp"
 #include "Utilities/CustomMathUtilities.hpp"
 
 // Standard Library Imports

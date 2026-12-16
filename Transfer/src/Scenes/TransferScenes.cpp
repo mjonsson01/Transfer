@@ -3,7 +3,14 @@
 #include "Scenes/TransferScenes.hpp"
 
 // Custom Imports
-#include "Constants/EngineConstants.hpp"
+#include "Constants/Core/FeatureToggleConstants.hpp"
+#include "Constants/Core/ProfilerConstants.hpp"
+#include "Constants/Core/SimulationSpeedConstants.hpp"
+#include "Constants/Physics/CollidableObjectConstants.hpp"
+#include "Constants/Physics/GravBodyLimitConstants.hpp"
+#include "Constants/Physics/TrajectoryConstants.hpp"
+#include "Constants/Scenes/SpawnPresetBarConstants.hpp"
+#include "Constants/Scenes/VisorKeyConstants.hpp"
 #include "DynamoEngine/Constants/GlobalConstants.hpp"
 #include "DynamoEngine/UI/Widgets/UIButton.hpp"
 #include "DynamoEngine/UI/Widgets/UICheckbox.hpp"
@@ -13,7 +20,6 @@
 #include "DynamoEngine/UI/Widgets/UISlider.hpp"
 #include "Scenes/SpawnPresetBar.hpp"
 #include "Scenes/VisorKey.hpp"
-#include "Systems/Physics/PhysicsConstants.hpp"
 
 // Standard Library Imports
 #include <algorithm>
@@ -75,7 +81,7 @@ static_assert(SLIDER_COUNT * SLIDER_SIZE.x_val + (SLIDER_COUNT - 1) * SLIDER_SPA
 // The spawn preset boxes (keys 1-4) in the bottom-left corner, level with the spawn panel's checkboxes
 constexpr float SPAWN_PRESET_BAR_MARGIN = SPAWN_PANEL_BOTTOM_MARGIN; // from the left and bottom edges
 constexpr float SPAWN_PRESET_BAR_MIN_GAP = 8.0f;                     // at least this much space before the spawn panel
-static_assert(SPAWN_PRESET_BAR_MARGIN + SpawnPresetBar::SIZE.x_val + SPAWN_PRESET_BAR_MIN_GAP <=
+static_assert(SPAWN_PRESET_BAR_MARGIN + SPAWN_PRESET_BAR_SIZE.x_val + SPAWN_PRESET_BAR_MIN_GAP <=
                   (MIN_UI_SPACE_WIDTH - SPAWN_PANEL_WIDTH) / 2.0f,
               "The spawn preset boxes would run into the spawn panel");
 // Derived from the spawn panel, so the sliders always sit above it and the two can never overlap
@@ -85,18 +91,17 @@ constexpr float SLIDER_ROW_BOTTOM_MARGIN = SPAWN_PANEL_BOTTOM_MARGIN + SPAWN_PAN
 // beside them (top-right). Beside, not under, so the profiler's lines never run into the color key.
 constexpr float TOP_CORNER_MARGIN = 10.0f; // from the window's edges
 constexpr Vector2F VISOR_DROPDOWN_SIZE = {260.0f, 36.0f};
-constexpr Vector2F VISOR_KEY_SIZE = {260.0f, 72.0f}; // title, bar and tick labels in small text (VisorKey.cpp)
-constexpr float VISOR_KEY_GAP = 8.0f;                // between the dropdown and the key
 constexpr float PROFILER_GAP_BESIDE_VISOR = 8.0f;
 // The profiler's longest line is 46 characters ("%-19s %8.3f %8.3f %8.3f" in Game::profilerReportLines). The UI font,
 // Space Mono, is monospaced: every character is 0.612 em wide, 11 points at 18 pt, so 46 of them take ~507 points.
 constexpr float PROFILER_TEXT_WIDTH = 520.0f;
 // The profiler column must end above the slider row. Checked at the smallest UI space, so it holds in every window.
 constexpr float PROFILER_COLUMN_BOTTOM =
-    TOP_CORNER_MARGIN + static_cast<float>(MAX_PROFILER_LINES) * READOUT_LINE_HEIGHT;
+    TOP_CORNER_MARGIN + static_cast<float>(PROFILER_OVERLAY_MAX_LINES) * READOUT_LINE_HEIGHT;
 constexpr float SLIDER_ROW_TOP = MIN_UI_SPACE_HEIGHT - SLIDER_ROW_BOTTOM_MARGIN - SLIDER_SIZE.y_val;
-static_assert(PROFILER_COLUMN_BOTTOM < SLIDER_ROW_TOP,
-              "The profiler overlay would overlap the sliders: lower MAX_PROFILER_LINES or move the sliders down");
+static_assert(
+    PROFILER_COLUMN_BOTTOM < SLIDER_ROW_TOP,
+    "The profiler overlay would overlap the sliders: lower PROFILER_OVERLAY_MAX_LINES or move the sliders down");
 // The test scene's box sliders: a second, shorter row of sliders above the first
 constexpr float SLIDER_ROW_GAP = 20.0f;
 constexpr float BOX_SLIDER_ROW_BOTTOM_MARGIN = SLIDER_ROW_BOTTOM_MARGIN + SLIDER_SIZE.y_val + SLIDER_ROW_GAP;
@@ -135,7 +140,7 @@ std::unique_ptr<Scene> makeScene(SceneSettings settings, UIState& ui_state)
 // as huge ones. Both directions of the curve live here, so they can never disagree.
 SliderMapping massMapping()
 {
-    const double max_mass = MAX_MASS / 10.0;
+    const double max_mass = GRAV_BODY_SPAWN_MASS_CAP;
     const double exponent = std::log10(max_mass); // at either end of the track: 10^exponent = max_mass
 
     SliderMapping mapping;
@@ -402,7 +407,7 @@ void addSandboxUI(DynamoEngine::UIRoot& ui, UIState& ui_state, GameState& game_s
     std::unique_ptr<UIColumn> profiler_column = std::make_unique<UIColumn>(0.0f);
     // One label per line of the latest report. Wide enough for the longest line, so the column is that wide and the
     // text (drawn from each label's left edge) stays on screen.
-    for (size_t line_index = 0; line_index < MAX_PROFILER_LINES; ++line_index)
+    for (size_t line_index = 0; line_index < PROFILER_OVERLAY_MAX_LINES; ++line_index)
     {
         std::unique_ptr<UILabel> profiler_label = std::make_unique<UILabel>("");
         profiler_label->setPlacement({.size = {PROFILER_TEXT_WIDTH, READOUT_LINE_HEIGHT}});
@@ -442,7 +447,7 @@ void addSandboxUI(DynamoEngine::UIRoot& ui, UIState& ui_state, GameState& game_s
     speed_slider->setOnValueChanged([&ui_state](double value) { ui_state.setSimulationSpeed(value); });
 
     std::unique_ptr<UISlider> radius_slider =
-        std::make_unique<UISlider>("Radius", SliderMapping::linear(0.0, MAX_RADIUS - 100.0), 0.0);
+        std::make_unique<UISlider>("Radius", SliderMapping::linear(0.0, GRAV_BODY_SPAWN_RADIUS_CAP), 0.0);
     radius_slider->setPlacement({.size = SLIDER_SIZE});
     radius_slider->setOnValueChanged([&ui_state](double value) { ui_state.spawnSettings().radius = value; });
     radius_slider->setValueSource([&ui_state]() { return ui_state.spawnSettings().radius; }); // follows presets
@@ -484,7 +489,7 @@ void addSandboxUI(DynamoEngine::UIRoot& ui, UIState& ui_state, GameState& game_s
     // Bottom-left, beside the spawn panel: the spawn presets on the number keys
     std::unique_ptr<SpawnPresetBar> preset_bar = std::make_unique<SpawnPresetBar>(ui_state);
     preset_bar->setPlacement(
-        {.align = UIAlign::BottomLeft, .size = SpawnPresetBar::SIZE, .margin = SPAWN_PRESET_BAR_MARGIN});
+        {.align = UIAlign::BottomLeft, .size = SPAWN_PRESET_BAR_SIZE, .margin = SPAWN_PRESET_BAR_MARGIN});
     ui.addChild(std::move(preset_bar));
 
     std::unique_ptr<UIRow> slider_row = std::make_unique<UIRow>(SLIDER_SPACING);
@@ -698,7 +703,7 @@ class TestVisualScene : public Scene
     // Where the box is, in world coordinates (its center is placed on the first entry)
     bool m_has_placed_box = false;
     Vector2D m_box_center;
-    Vector2D m_box_size = {TEST_COLLISION_BOX_WIDTH, TEST_COLLISION_BOX_HEIGHT};
+    Vector2D m_box_size = {COLLISION_BOX_INITIAL_WIDTH, COLLISION_BOX_INITIAL_HEIGHT};
 };
 
 std::unique_ptr<Scene> buildTestVisualScene(UIState& ui_state, GameState& game_state)
@@ -708,16 +713,15 @@ std::unique_ptr<Scene> buildTestVisualScene(UIState& ui_state, GameState& game_s
 
     // The box sliders, above the sandbox's sliders. The scene owns its UI, so the sliders can't outlive `test_scene`.
     TestVisualScene* test_scene = scene.get();
-    const SliderMapping box_size_mapping =
-        SliderMapping::linear(TEST_COLLISION_BOX_MIN_SIZE, TEST_COLLISION_BOX_MAX_SIZE);
+    const SliderMapping box_size_mapping = SliderMapping::linear(COLLISION_BOX_MIN_SIZE, COLLISION_BOX_MAX_SIZE);
     std::unique_ptr<UISlider> box_width_slider =
-        std::make_unique<UISlider>("Box Width", box_size_mapping, TEST_COLLISION_BOX_WIDTH);
+        std::make_unique<UISlider>("Box Width", box_size_mapping, COLLISION_BOX_INITIAL_WIDTH);
     box_width_slider->setPlacement({.size = SLIDER_SIZE});
     box_width_slider->setStep(10.0, 0); // small steps: each one squeezes the contents a little
     box_width_slider->setOnValueChanged([test_scene](double value) { test_scene->setBoxWidth(value); });
 
     std::unique_ptr<UISlider> box_height_slider =
-        std::make_unique<UISlider>("Box Height", box_size_mapping, TEST_COLLISION_BOX_HEIGHT);
+        std::make_unique<UISlider>("Box Height", box_size_mapping, COLLISION_BOX_INITIAL_HEIGHT);
     box_height_slider->setPlacement({.size = SLIDER_SIZE});
     box_height_slider->setStep(10.0, 0);
     box_height_slider->setOnValueChanged([test_scene](double value) { test_scene->setBoxHeight(value); });

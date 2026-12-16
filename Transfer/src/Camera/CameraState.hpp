@@ -3,7 +3,8 @@
 #pragma once
 
 // Custom Imports
-#include "Constants/GameSystemConstants.hpp"
+#include "Constants/Camera/CameraConstants.hpp"
+#include "Constants/Core/WindowControlConstants.hpp"
 #include "DynamoEngine/Math/Vector2.hpp"
 
 // Standard Library Imports

@@ -3,10 +3,10 @@
 #include "Systems/Physics/FragmentLayout.hpp"
 
 // Custom Imports
-#include "Constants/EngineConstants.hpp"
+#include "Constants/Physics/FragmentConstants.hpp"
+#include "Constants/Physics/GravBodyLimitConstants.hpp"
 #include "DynamoEngine/Constants/GlobalConstants.hpp"
 #include "DynamoEngine/Math/DeterministicMath.hpp"
-#include "Systems/Physics/PhysicsConstants.hpp"
 
 // Standard Library Imports
 #include <algorithm>
@@ -14,7 +14,7 @@
 
 uint32_t survivableFragmentCount(const GravitationalBody& body, uint32_t max_count)
 {
-    double max_survivable = (OVERLAP_MARGIN * body.radius) / MIN_PARTICLE_RADIUS;
+    double max_survivable = (OVERLAP_MARGIN * body.radius) / SURVIVING_PARTICLE_RADIUS_FLOOR;
     return std::clamp(static_cast<uint32_t>(max_survivable * max_survivable), 1u, max_count);
 }
 

@@ -3,6 +3,12 @@
 // Custom Imports
 #include "Core/Game.hpp"
 
+#include "Constants/Camera/CameraConstants.hpp"
+#include "Constants/Core/FeatureToggleConstants.hpp"
+#include "Constants/Core/ProfilerConstants.hpp"
+#include "Constants/Core/RenderTimingConstants.hpp"
+#include "Constants/Core/WindowControlConstants.hpp"
+#include "Constants/Physics/PhysicsTimingConstants.hpp"
 #include "Levels/LevelFile.hpp"
 #include "Levels/LevelFolders.hpp"
 #include "Scenes/LagrangeDemo.hpp"
@@ -16,7 +22,7 @@
 
 Game::Game()
     : m_game_state(), m_ui_state(), m_player_input(), m_input_system(), m_prediction_physics(),
-      m_render_system(m_game_state), m_audio_system(), m_scenes(), m_profiler(PROFILER_WINDOW_FRAMES)
+      m_render_system(m_game_state), m_audio_system(), m_scenes(), m_profiler(PROFILER_AVERAGING_WINDOW_FRAMES)
 {
     addTransferScenes(m_scenes, m_ui_state, m_game_state);
 
@@ -231,15 +237,15 @@ profilerReportLines(const char* title, const std::vector<DynamoEngine::FrameProf
     return lines;
 }
 
-// The overlay has MAX_PROFILER_LINES labels. If a report ever has more lines, the last label says how many rows didn't
-// fit instead of silently dropping them (the console print always has every line).
+// The overlay has PROFILER_OVERLAY_MAX_LINES labels. If a report ever has more lines, the last label says how many rows
+// didn't fit instead of silently dropping them (the console print always has every line).
 static std::vector<std::string> fitToOverlay(const std::vector<std::string>& lines)
 {
-    if (lines.size() <= MAX_PROFILER_LINES)
+    if (lines.size() <= PROFILER_OVERLAY_MAX_LINES)
     {
         return lines;
     }
-    std::vector<std::string> fitted(lines.begin(), lines.begin() + (MAX_PROFILER_LINES - 1));
+    std::vector<std::string> fitted(lines.begin(), lines.begin() + (PROFILER_OVERLAY_MAX_LINES - 1));
     fitted.push_back("(+" + std::to_string(lines.size() - fitted.size()) + " rows: see console)");
     return fitted;
 }
@@ -295,7 +301,7 @@ void Game::publishPhysicsProfilerReport()
     m_ui_state.setPhysicsProfilerLines(fitToOverlay(lines));
     if (m_ui_state.getProfilerOverlay() == ProfilerOverlay::Physics)
     {
-        printProfilerLines(lines, PROFILER_WINDOW_FRAMES, "ticks");
+        printProfilerLines(lines, PROFILER_AVERAGING_WINDOW_FRAMES, "ticks");
     }
 }
 
@@ -420,8 +426,8 @@ void Game::updateFPS(Uint64 render_end, Uint64 last_render, float& fps_accumulat
     // Accumulate the time in milliseconds for the update interval logic
     fps_accumulator += (frame_time_seconds * 1000.0f);
 
-    // Update the average FPS every FPS_UPDATE_DELTA_MS (e.g., 500ms)
-    if (fps_accumulator >= FPS_UPDATE_DELTA_MS)
+    // Update the average FPS every FPS_READOUT_REFRESH_MS (e.g., 500ms)
+    if (fps_accumulator >= FPS_READOUT_REFRESH_MS)
     {
         // Avoid division by zero; cap minimum frame time to 1 microsecond
         float safe_frame_time = std::max(frame_time_seconds, 0.000001f);

@@ -26,6 +26,8 @@ class UIGeometryBuilder
     void addRect(const SDL_FRect& rect, SDL_Color color);
     // A rectangle that blends from left_color at its left edge to right_color at its right edge
     void addHorizontalGradient(const SDL_FRect& rect, SDL_Color left_color, SDL_Color right_color);
+    // A rectangle's border: four strips `thickness` wide, inside `rect` (top, bottom, left, right)
+    void addRectOutline(const SDL_FRect& rect, SDL_Color color, float thickness);
 
     // Single-line text with top left corner at top_left
     void addText(std::string_view text, Vector2F top_left, SDL_Color color = SDL_Color{255, 255, 255, 255},

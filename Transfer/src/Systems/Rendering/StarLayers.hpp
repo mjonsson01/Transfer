@@ -3,16 +3,13 @@
 #pragma once
 
 // Custom Imports
+#include "Constants/Rendering/StarLayerConstants.hpp"
 #include "DynamoEngine/Math/Vector2.hpp"
 #include "Systems/Rendering/GPUTypes.hpp"
 
 // Standard Library Imports
 #include <cstdint>
 #include <vector>
-
-// The background stars sit at STAR_LAYER_COUNT depths, spread evenly from far to near. Neighboring depths move at
-// almost the same speed, so the eye sees one deep sky rather than separate sheets.
-constexpr int STAR_LAYER_COUNT = 24;
 
 // One depth of background stars. `depth` (0..1) is how strongly the layer follows the camera: on screen it pans
 // `depth` times as far as the world, and its zoom changes by (world zoom change)^depth. Smaller = farther away.
@@ -26,10 +23,6 @@ struct StarLayer
     float min_radius, max_radius; // on-screen radius in window points: stars don't grow with zoom
     float min_alpha, max_alpha;
 };
-
-// A star fades in while the layer's shown share grows by this factor, from its appear_share (TwinklingStarVertex) to
-// STAR_FADE_RANGE times that
-constexpr double STAR_FADE_RANGE = 3.0;
 
 // The whole star field: every layer's stars one after another, farthest layer first (drawn back to front). Within a
 // layer the brightest star comes first, so the stars shown at any zoom are the first few of the layer.

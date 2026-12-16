@@ -49,6 +49,21 @@ TEST_F(UIGeometryBuilderTest, RectIsSolidWithNormalizedColor)
     }
 }
 
+TEST_F(UIGeometryBuilderTest, RectOutlineIsFourStripsInsideTheRect)
+{
+    builder.addRectOutline(SDL_FRect{10.0f, 20.0f, 30.0f, 40.0f}, SDL_Color{255, 255, 255, 255}, 2.0f);
+
+    ASSERT_EQ(vertices.size(), 24u);        // 4 rects of 6 vertices: top, bottom, left, right
+    EXPECT_FLOAT_EQ(vertices[0].y, 20.0f);  // top strip: from the top edge...
+    EXPECT_FLOAT_EQ(vertices[2].y, 22.0f);  // ...2 down
+    EXPECT_FLOAT_EQ(vertices[6].y, 58.0f);  // bottom strip: 2 up from the bottom edge (60)...
+    EXPECT_FLOAT_EQ(vertices[8].y, 60.0f);  // ...to the bottom edge
+    EXPECT_FLOAT_EQ(vertices[12].x, 10.0f); // left strip: from the left edge...
+    EXPECT_FLOAT_EQ(vertices[13].x, 12.0f); // ...2 across
+    EXPECT_FLOAT_EQ(vertices[18].x, 38.0f); // right strip: 2 in from the right edge (40)...
+    EXPECT_FLOAT_EQ(vertices[19].x, 40.0f); // ...to the right edge
+}
+
 TEST_F(UIGeometryBuilderTest, HorizontalGradientColorsTheLeftEdgeLeftAndTheRightEdgeRight)
 {
     builder.addHorizontalGradient(SDL_FRect{10.0f, 20.0f, 30.0f, 40.0f}, SDL_Color{255, 0, 0, 255},

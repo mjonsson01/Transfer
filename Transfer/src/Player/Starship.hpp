@@ -7,6 +7,7 @@
 #include <vector>
 
 // Custom includes
+#include "Constants/Player/StarshipConstants.hpp"
 #include "DynamoEngine/Math/Vector2.hpp"
 #include "Systems/Input/PlayerInput.hpp"
 #include "Systems/Rendering/GPUTypes.hpp"
@@ -20,17 +21,16 @@ class Starship
     // --- Physics: PhysicsSystem calls these every tick, in this order ---
     // A/D: turns the ship for this tick
     void applyRotation(const ShipControls& controls);
-    // Turns the ship by `direction` (+1 = A, -1 = D, 0 = none) for `seconds` at TURN_PER_TICK per tick of time.
-    // applyRotation uses it for one tick; planning mode (time stopped) uses it with real frame time, like the throttle.
+    // Turns the ship by `direction` (+1 = A, -1 = D, 0 = none) for `seconds` at STARSHIP_TURN_PER_TICK per tick of
+    // time. applyRotation uses it for one tick; planning mode (time stopped) uses it with real frame time, like the
+    // throttle.
     void turn(int direction, double seconds);
-    // How far A/D turn the ship per physics tick (radians): 6 rad/s, about one full turn per second
-    static constexpr double TURN_PER_TICK = 0.05;
     // W/S: moves the throttle up or down (it holds when neither is held), then sets this tick's thrust acceleration
-    // along the nose = throttle x THRUST_ACCELERATION
+    // along the nose = throttle x STARSHIP_THRUST_ACCELERATION
     void applyThrust(const ShipControls& controls);
-    // Moves the throttle by `direction` (+1 up, -1 down, 0 hold) for `seconds` at THROTTLE_CHANGE_PER_SECOND, then
-    // sets the thrust acceleration to match. applyThrust uses it for one tick; planning mode (time stopped) uses it
-    // with real frame time, so the burn can be set up before time runs.
+    // Moves the throttle by `direction` (+1 up, -1 down, 0 hold) for `seconds` at STARSHIP_THROTTLE_CHANGE_PER_SECOND,
+    // then sets the thrust acceleration to match. applyThrust uses it for one tick; planning mode (time stopped) uses
+    // it with real frame time, so the burn can be set up before time runs.
     void adjustThrottle(int direction, double seconds);
     // 0 = engine off, 1 = full thrust
     double throttle() const { return m_throttle; }
@@ -90,30 +90,12 @@ class Starship
     // so they can never disagree about which way the ship is facing.
     DynamoEngine::Vector2D rotatedOffset(DynamoEngine::Vector2D offset) const;
 
-    // The hitbox traced from FutureShip.png (its outline's convex hull simplified to 6 corners, covering 96.4% of it),
-    // in the image's pixels: (0, 0) = top-left of the 2048 x 2048 image, y down, clockwise on screen.
-    // Re-trace these if the sprite is redrawn.
-    static constexpr double HITBOX_IMAGE_SIZE_PX = 2048.0;
-    static constexpr DynamoEngine::Vector2D HITBOX_CORNERS_PX[6] = {
-        {32.0, 1464.0},   // left wingtip
-        {959.0, 366.0},   // nose, left side
-        {1094.0, 366.0},  // nose, right side
-        {2021.0, 1464.0}, // right wingtip
-        {1242.0, 1744.0}, // tail fin, right corner
-        {811.0, 1744.0},  // tail fin, left corner
-    };
-    // The ship's mass without fuel. Light next to planets (the mass slider goes up to 10^10), comparable to debris.
-    static constexpr double DRY_MASS = 1000.0;
-    double m_mass = DRY_MASS; // just the dry mass for now; fuel will be added on top (rocket equation)
+    double m_mass = STARSHIP_DRY_MASS; // just the dry mass for now; fuel will be added on top (rocket equation)
     double m_last_impact_energy = 0.0;
 
-    // Speed gained per second of full thrust (px/s^2). 1200 indicates "+10 px/s every tick" at 120 ticks/s.
-    static constexpr double THRUST_ACCELERATION = 1200.0;
-    // How fast W/S move the throttle: 1 = from off to full in one second of game time
-    static constexpr double THROTTLE_CHANGE_PER_SECOND = 1.0;
     double m_throttle = 0.0; // 0..1, the engine setting: stays put when no key is held
     DynamoEngine::Vector2D m_thrust_acceleration =
-        {};                                     // throttle x THRUST_ACCELERATION along the nose, set by applyThrust
+        {}; // throttle x STARSHIP_THRUST_ACCELERATION along the nose, set by applyThrust
     DynamoEngine::Vector2D m_acceleration = {}; // gravity + thrust, as of the end of the last tick
     DynamoEngine::Vector2D m_velocity = {};
     DynamoEngine::Vector2D m_position = {};

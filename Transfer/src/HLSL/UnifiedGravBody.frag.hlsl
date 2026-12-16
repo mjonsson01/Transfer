@@ -17,7 +17,7 @@ struct VertexOutput
 #include "VisorColors.hlsli"
 
 // Mass view: full color at a mass of +-1e12 (12 decades), past anything the spawn sliders make (~1e10).
-// Must match MASS_KEY in VisorKey.cpp.
+// Must match VISOR_MASS_KEY in Constants/Scenes/VisorKeyConstants.hpp.
 static const float MASS_DECADES_SHOWN = 12.0;
 
 float4 main(VertexOutput input) : SV_Target

@@ -2,8 +2,8 @@
 #include "Core/PhysicsThread.hpp"
 
 // Custom Imports
-#include "Constants/GameSystemConstants.hpp"
-#include "Systems/Physics/PhysicsConstants.hpp"
+#include "Constants/Core/SimulationSpeedConstants.hpp"
+#include "Constants/Physics/PhysicsTimingConstants.hpp"
 
 // SDL Imports
 #include <SDL3/SDL_timer.h>
@@ -230,11 +230,12 @@ void PhysicsThread::run()
             }
         }
 
-        // 5. The effective speed, measured every EFFECTIVE_SPEED_WINDOW_SECONDS: game time simulated over real time
+        // 5. The effective speed, measured every REAL_SIM_SPEED_MOVING_AVG_WINDOW_SECONDS: game time simulated over
+        // real time
         //    passed. It only matters if game time was dropped in the window (m_was_behind); otherwise the simulation
         //    kept up and the effective speed is simply the slider (tryPublish)
         m_window_real_seconds += real_seconds;
-        if (m_window_real_seconds >= EFFECTIVE_SPEED_WINDOW_SECONDS)
+        if (m_window_real_seconds >= REAL_SIM_SPEED_MOVING_AVG_WINDOW_SECONDS)
         {
             m_measured_speed = m_window_game_seconds / m_window_real_seconds;
             m_was_behind = m_window_dropped_time;

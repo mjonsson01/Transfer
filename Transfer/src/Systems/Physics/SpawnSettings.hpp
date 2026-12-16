@@ -3,7 +3,7 @@
 #pragma once
 
 // Custom Imports
-#include "Systems/Physics/PhysicsConstants.hpp"
+#include "Constants/Physics/HeatConstants.hpp"
 
 // The spawn panel's on/off settings, by name (for SpawnSettings::setFlag)
 enum class SpawnFlag

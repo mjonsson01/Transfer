@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 // Custom Imports
+#include "Constants/Levels/LevelFileConstants.hpp"
 #include "Levels/LevelFile.hpp"
 
 // Standard Library Imports

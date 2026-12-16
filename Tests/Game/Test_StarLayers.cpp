@@ -4,7 +4,8 @@
 #include <gtest/gtest.h>
 
 // Custom Imports
-#include "Constants/GameSystemConstants.hpp"
+#include "Constants/Camera/CameraConstants.hpp"
+#include "Constants/Rendering/StarLayerConstants.hpp"
 #include "Systems/Rendering/StarLayers.hpp"
 
 // Standard Library Imports

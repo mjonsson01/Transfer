@@ -8,6 +8,7 @@
 #include "DynamoEngine/Physics/Collision2D.hpp"
 #include "Systems/Physics/PhysicsSystem.hpp"
 #include "HarnessInput.hpp"
+#include "Constants/Physics/CollisionConstants.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

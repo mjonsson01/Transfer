@@ -3,8 +3,8 @@
 #pragma once
 
 // Custom Imports
+#include "Constants/Physics/HeatConstants.hpp"
 #include "DynamoEngine/Math/Vector2.hpp"
-#include "Systems/Physics/PhysicsConstants.hpp"
 #include "Systems/Rendering/GPUTypes.hpp"
 
 // Standard Library Imports

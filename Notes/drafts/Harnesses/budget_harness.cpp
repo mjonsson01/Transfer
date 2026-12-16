@@ -1,5 +1,5 @@
 // Build + run: see README.md in this folder.
-// Particle budget: spawns are refused using live + 800 per macro, so physics can never pass MAX_LIVE_PARTICLES.
+// Particle budget: spawns are refused using live + 800 per macro, so physics can never pass PARTICLE_COUNT_CAP.
 #include "Core/GameState.hpp"
 #include "Core/UIState.hpp"
 #include "Systems/Physics/PhysicsSystem.hpp"

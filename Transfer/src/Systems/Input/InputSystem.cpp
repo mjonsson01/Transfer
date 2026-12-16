@@ -6,6 +6,8 @@
 #include "Camera/CameraLimits.hpp"
 #include "Camera/CameraTransform.hpp"
 #include "Camera/ShipCamera.hpp"
+#include "Constants/Camera/CameraConstants.hpp"
+#include "Constants/Scenes/UserGravBodySpawnPresetConstants.hpp"
 #include "Scenes/TransferScenes.hpp"
 #include "Utilities/CustomMathUtilities.hpp"
 
@@ -459,13 +461,13 @@ void InputSystem::updateSpawnPresets(UIState& ui_state, float frame_seconds)
     {
         // Still held: save once it has been held long enough (holding on afterwards does nothing more)
         m_preset_hold_seconds += frame_seconds;
-        if (!m_preset_hold_saved && m_preset_hold_seconds >= SPAWN_PRESET_HOLD_SECONDS)
+        if (!m_preset_hold_saved && m_preset_hold_seconds >= SPAWN_PRESET_HOLD_TO_SAVE_SECONDS)
         {
             ui_state.saveSpawnPreset(m_held_preset);
             ui_state.queueSoundEffect("ButtonClickMenu");
             m_preset_hold_saved = true;
         }
-        float progress = std::min(m_preset_hold_seconds / SPAWN_PRESET_HOLD_SECONDS, 1.0f);
+        float progress = std::min(m_preset_hold_seconds / SPAWN_PRESET_HOLD_TO_SAVE_SECONDS, 1.0f);
         ui_state.setSpawnPresetHold(m_held_preset, progress);
     }
     else

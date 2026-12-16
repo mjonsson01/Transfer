@@ -6,6 +6,7 @@
 // Custom Imports
 #include "Camera/CameraTransform.hpp"
 #include "Camera/ShipCamera.hpp"
+#include "Constants/Camera/CameraConstants.hpp"
 
 // Standard Library Imports
 #include <cmath>

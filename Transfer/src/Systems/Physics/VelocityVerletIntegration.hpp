@@ -7,7 +7,7 @@
 #include "Systems/Physics/UniverseState.hpp"
 
 // Which bodies a step moves. The real tick moves the planets and the ship in one step, then the debris in
-// DEBRIS_SUBSTEPS shorter steps (PhysicsSystem::integrateUniversePhysics).
+// PARTICLE_SUBSTEPS shorter steps (PhysicsSystem::integrateUniversePhysics).
 enum class BodyGroup
 {
     All,

@@ -110,7 +110,7 @@ class PhysicsThread
     bool m_dropped_time_since_take = false;
     bool m_has_new_profiler_report = false;
     std::vector<DynamoEngine::FrameProfiler::SectionReport> m_profiler_report;
-    // The effective speed (see run()): measured over windows of EFFECTIVE_SPEED_WINDOW_SECONDS
+    // The effective speed (see run()): measured over windows of REAL_SIM_SPEED_MOVING_AVG_WINDOW_SECONDS
     double m_requested_speed = 1.0; // the slider, as of the latest request
     double m_measured_speed = 1.0;  // game seconds per real second over the last finished window
     bool m_was_behind = false;      // whether game time was dropped in the last finished window

@@ -92,7 +92,7 @@ echo Building TransferGame (%CONFIG%)...
 cmake -S . -B %BUILD_DIR% -DCMAKE_BUILD_TYPE=%CONFIG%
 if %ERRORLEVEL% NEQ 0 exit /b 1
 
-cmake --build %BUILD_DIR% --config %CONFIG%
+cmake --build %BUILD_DIR% --config %CONFIG% --parallel %NUMBER_OF_PROCESSORS%
 if %ERRORLEVEL% NEQ 0 exit /b 1
 
 REM --- Locate Executable ---

@@ -32,7 +32,7 @@ if /i not "%1"=="nobuild" (
     )
     REM --config is required by multi-config generators (Visual Studio); single-config generators ignore it.
     REM No --target: build everything, so the assets are copied next to the exe, as in MakeTransfer.
-    cmake --build %BUILD_DIR% --config %CONFIG%
+    cmake --build %BUILD_DIR% --config %CONFIG% --parallel %NUMBER_OF_PROCESSORS%
     if errorlevel 1 (
         echo CheckDeterminism failed: build step.
         exit /b 1

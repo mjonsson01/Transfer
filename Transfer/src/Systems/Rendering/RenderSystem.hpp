@@ -8,6 +8,7 @@
 
 // Custom Imports
 #include "Camera/CameraState.hpp"
+#include "Constants/Rendering/StarLayerConstants.hpp"
 #include "Core/GameState.hpp"
 #include "Core/UIState.hpp"
 #include "DynamoEngine/Rendering/FontAtlas.hpp"
@@ -211,5 +212,4 @@ class RenderSystem
                                      double world_units_per_point);
     void uploadVelocityVectorVertices(SDL_GPUCommandBuffer* cmdbuf);
     void renderVelocityVectors(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* cmdbuf, const CameraState& camera_state);
-    SDL_Color getColorForProperty(const GravitationalBody& body);
 };

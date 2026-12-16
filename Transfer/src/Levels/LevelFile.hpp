@@ -12,9 +12,6 @@
 // PhysicsSystem::prepareLoadedUniverse). The reading functions return false and fill error_message for a bad file,
 // and leave `universe` untouched.
 
-// Bump when older code couldn't read the new format (and keep reading the old versions)
-constexpr int LEVEL_FILE_FORMAT_VERSION = 1;
-
 // The universe as JSON text (what a level file holds)
 std::string universeToJsonText(const UniverseState& universe);
 // Reads JSON text written by universeToJsonText back into a universe

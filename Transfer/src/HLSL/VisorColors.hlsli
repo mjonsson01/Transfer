@@ -9,7 +9,8 @@ static const uint VIEW_TEMPERATURE = 3;
 // Temperature view: a thermal-camera scale from 3 K to 300,000 K, blended in log10(K). Cold to hot: grey-violet, violet,
 // magenta, crimson (300 K, spawn), then the colors a glowing body goes through: red-orange, orange, yellow, pale
 // yellow, white (12,000 K), then pale blue to blue. The stops are placed by hand, closer together from 300 K to
-// 12,000 K where bodies spend most of their time. Must match TEMPERATURE_KEY in VisorKey.cpp.
+// 12,000 K where bodies spend most of their time.
+// Must match VISOR_TEMPERATURE_KEY in Constants/Scenes/VisorKeyConstants.hpp.
 
 static const float COLDEST_K = 3.0;
 static const float DECADES_SHOWN = 5.0; // 3 K to 300,000 K

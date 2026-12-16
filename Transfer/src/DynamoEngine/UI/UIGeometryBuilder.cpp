@@ -18,6 +18,14 @@ void UIGeometryBuilder::addRect(const SDL_FRect& rect, SDL_Color color)
     addQuad(rect, SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f}, color, color, UIVertexMode::Solid);
 }
 
+void UIGeometryBuilder::addRectOutline(const SDL_FRect& rect, SDL_Color color, float thickness)
+{
+    addRect({rect.x, rect.y, rect.w, thickness}, color);                      // top
+    addRect({rect.x, rect.y + rect.h - thickness, rect.w, thickness}, color); // bottom
+    addRect({rect.x, rect.y, thickness, rect.h}, color);                      // left
+    addRect({rect.x + rect.w - thickness, rect.y, thickness, rect.h}, color); // right
+}
+
 void UIGeometryBuilder::addHorizontalGradient(const SDL_FRect& rect, SDL_Color left_color, SDL_Color right_color)
 {
     addQuad(rect, SDL_FRect{0.0f, 0.0f, 0.0f, 0.0f}, left_color, right_color, UIVertexMode::Solid);

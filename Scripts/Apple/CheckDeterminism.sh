@@ -31,7 +31,7 @@ esac
 if [[ "$ARG_LOWER" != "nobuild" ]]; then
     cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release
     # No --target: build everything, so the assets are copied and the bundle is signed, as in MakeTransfer
-    cmake --build "$BUILD_DIR"
+    cmake --build "$BUILD_DIR" --parallel "$(sysctl -n hw.ncpu)" # compile on every core
 fi
 if [[ ! -x "$EXECUTABLE" ]]; then
     echo "No Release build at $EXECUTABLE. Run Scripts/Apple/MakeTransfer.sh first." >&2

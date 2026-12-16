@@ -4,10 +4,10 @@
 #include <gtest/gtest.h>
 
 // Custom Imports
+#include "Constants/Player/StarshipConstants.hpp"
 #include "DynamoEngine/Constants/GlobalConstants.hpp"
 #include "Player/Starship.hpp"
 #include "Systems/Input/PlayerInput.hpp"
-#include "Systems/Physics/PhysicsConstants.hpp"
 
 // Standard Library Imports
 #include <cmath>
@@ -27,7 +27,7 @@ TEST(StarshipTurning, OneTickTurnsByExactlyTurnPerTick)
     ShipControls controls;
     controls.rotation = 1; // A
     ship.applyRotation(controls);
-    EXPECT_EQ(ship.rotation(), std::remainder(0.3 - Starship::TURN_PER_TICK, DynamoEngine::TWO_PI));
+    EXPECT_EQ(ship.rotation(), std::remainder(0.3 - STARSHIP_TURN_PER_TICK, DynamoEngine::TWO_PI));
 
     controls.rotation = -1; // D turns back
     ship.applyRotation(controls);
