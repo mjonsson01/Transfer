@@ -99,8 +99,9 @@ constexpr uint32_t DEFAULT_FRAGMENT_COUNT = 800;   // fragments per shattered bo
 static_assert(DEFAULT_FRAGMENT_COUNT <= MAX_PREVIEW_BODIES, "the cluster preview wouldn't fit MAX_PREVIEW_BODIES");
 
 // The trajectory line buffers must hold the worst case (2 vertices per segment or mark). Traced lines: every planet
-// allowed (MAX_MACRO_BODIES), plus the ship, each to the full horizon. The per-frame buffer: the placement preview
-// (one full line with its marks), the traced lines' time marks, and the bright tips (allowing up to 8 segments each).
+// allowed (MAX_MACRO_BODIES), plus the ship, each to the full horizon. The per-frame buffer: the two previews
+// (placement and ship, each to the preview horizon, with marks), the traced lines' time marks, and the bright tips
+// (allowing up to 8 segments each).
 // Raising the horizon or the point rate without raising the limits in EngineConstants.hpp stops the build here.
 constexpr uint32_t MAX_TRACED_TRAJECTORY_PATHS = MAX_MACRO_BODIES + 1; // + 1: the ship
 constexpr uint32_t TRAJECTORY_SEGMENTS_PER_PATH =
@@ -109,7 +110,11 @@ constexpr uint32_t TRAJECTORY_MARKS_PER_PATH =
     static_cast<uint32_t>(TRAJECTORY_HORIZON_SECONDS / TRAJECTORY_TIME_MARK_SECONDS) + 1;
 static_assert(MAX_TRACED_TRAJECTORY_PATHS * 2 * TRAJECTORY_SEGMENTS_PER_PATH <= MAX_TRAJECTORY_LINE_VERTICES,
               "traced trajectory lines wouldn't fit MAX_TRAJECTORY_LINE_VERTICES: raise it (EngineConstants.hpp)");
-static_assert(2 * (TRAJECTORY_SEGMENTS_PER_PATH + TRAJECTORY_MARKS_PER_PATH) +
+constexpr uint32_t TRAJECTORY_PREVIEW_SEGMENTS =
+    static_cast<uint32_t>(TRAJECTORY_PREVIEW_HORIZON_SECONDS * INV_PHYSICS_TIME_STEP) / TRAJECTORY_TICKS_PER_POINT + 1;
+constexpr uint32_t TRAJECTORY_PREVIEW_MARKS =
+    static_cast<uint32_t>(TRAJECTORY_PREVIEW_HORIZON_SECONDS / TRAJECTORY_TIME_MARK_SECONDS) + 1;
+static_assert(2 * 2 * (TRAJECTORY_PREVIEW_SEGMENTS + TRAJECTORY_PREVIEW_MARKS) +
                       MAX_TRACED_TRAJECTORY_PATHS * 2 * TRAJECTORY_MARKS_PER_PATH +
                       (MAX_TRACED_TRAJECTORY_PATHS + 1) * 2 * 8 <=
                   MAX_TRAJECTORY_FRAME_VERTICES,

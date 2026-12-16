@@ -275,6 +275,7 @@ if(TRANSFER_BUILD_TESTS)
 
         # The game sources Tests/Game needs, listed by hand (none are engine code, so the engine check above holds)
         target_sources(TransferTests PRIVATE
+            "${CMAKE_SOURCE_DIR}/Transfer/src/Camera/ShipCamera.cpp"
             "${CMAKE_SOURCE_DIR}/Transfer/src/Levels/LevelFile.cpp"
             "${CMAKE_SOURCE_DIR}/Transfer/src/Player/Starship.cpp"
             "${CMAKE_SOURCE_DIR}/Transfer/src/Systems/Rendering/StarLayers.cpp"

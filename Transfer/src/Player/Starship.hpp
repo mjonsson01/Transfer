@@ -20,6 +20,11 @@ class Starship
     // --- Physics: PhysicsSystem calls these every tick, in this order ---
     // A/D: turns the ship for this tick
     void applyRotation(const ShipControls& controls);
+    // Turns the ship by `direction` (+1 = A, -1 = D, 0 = none) for `seconds` at TURN_PER_TICK per tick of time.
+    // applyRotation uses it for one tick; planning mode (time stopped) uses it with real frame time, like the throttle.
+    void turn(int direction, double seconds);
+    // How far A/D turn the ship per physics tick (radians): 6 rad/s, about one full turn per second
+    static constexpr double TURN_PER_TICK = 0.05;
     // W/S: moves the throttle up or down (it holds when neither is held), then sets this tick's thrust acceleration
     // along the nose = throttle x THRUST_ACCELERATION
     void applyThrust(const ShipControls& controls);

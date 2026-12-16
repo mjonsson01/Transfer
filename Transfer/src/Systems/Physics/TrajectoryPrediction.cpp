@@ -9,6 +9,7 @@
 #include "Systems/Physics/PhysicsSystem.hpp"
 
 // Custom Imports
+#include "Constants/GameSystemConstants.hpp"
 #include "Systems/Physics/PhysicsConstants.hpp"
 
 // Standard Library Imports
@@ -23,10 +24,55 @@ static const int TRAJECTORY_HORIZON_TICKS =
 static const int TRAJECTORY_PREVIEW_HORIZON_TICKS =
     static_cast<int>(std::lround(TRAJECTORY_PREVIEW_HORIZON_SECONDS * INV_PHYSICS_TIME_STEP));
 
+// After a planet is placed (released) in planning mode, the ship preview keeps the placement preview's line for up to
+// this long while the real planet arrives from the physics thread, instead of snapping back to the line without it
+static const float SPAWN_HANDOVER_SECONDS = 0.5f;
+
 // Exact comparison on purpose: while the game is paused for planning, nothing changes these numbers except an edit
 static bool sameVector(const DynamoEngine::Vector2D& a, const DynamoEngine::Vector2D& b)
 {
     return a.x_val == b.x_val && a.y_val == b.y_val;
+}
+
+// Whether two universes have the same planets and the same ship, as far as a prediction cares. The ship's throttle
+// and rotation count too: both can be changed while planning (W/S, A/D), and a prediction holds them.
+static bool samePlanetsAndShip(const UniverseState& a, const UniverseState& b)
+{
+    if (a.macro_bodies.size() != b.macro_bodies.size())
+    {
+        return false;
+    }
+    for (size_t i = 0; i < a.macro_bodies.size(); ++i)
+    {
+        const GravitationalBody& body_a = a.macro_bodies[i];
+        const GravitationalBody& body_b = b.macro_bodies[i];
+        if (!sameVector(body_a.position, body_b.position) || !sameVector(body_a.velocity, body_b.velocity) ||
+            body_a.mass != body_b.mass || body_a.radius != body_b.radius ||
+            body_a.is_force_static != body_b.is_force_static)
+        {
+            return false;
+        }
+    }
+    return a.has_ship == b.has_ship && sameVector(a.ship.center(), b.ship.center()) &&
+           sameVector(a.ship.velocity(), b.ship.velocity()) && a.ship.throttle() == b.ship.throttle() &&
+           a.ship.rotation() == b.ship.rotation();
+}
+
+// The cheap copy both previews step forward: the planets and the ship, and the walls. NO debris, on purpose: a preview
+// restarts often (the mouse moves, the ship turns), and debris would make every restart slow (thousands of particles
+// to copy and pull). So previews ignore particle clouds; the traced lines (I) include them.
+static void copyPlanetsAndShip(const UniverseState& from, UniverseState& to)
+{
+    to.macro_bodies = from.macro_bodies;
+    to.particles.clear();
+    to.ship = from.ship;
+    to.has_ship = from.has_ship;
+    to.world_min_corner = from.world_min_corner; // so the preview bounces too
+    to.world_max_corner = from.world_max_corner;
+    to.reflective_walls = from.reflective_walls;
+    to.has_collision_box = from.has_collision_box;
+    to.collision_box_min_corner = from.collision_box_min_corner;
+    to.collision_box_max_corner = from.collision_box_max_corner;
 }
 
 void PhysicsSystem::updateTrajectories(float frame_seconds, const UniverseState& universe_state,
@@ -41,11 +87,15 @@ void PhysicsSystem::updateTrajectories(float frame_seconds, const UniverseState&
             clearTrajectories(trajectories);
         }
         clearSpawnPreviewTrajectory(trajectories);
+        clearShipPreviewTrajectory(trajectories);
         return;
     }
 
     // The placement preview runs on its own, with or without the traced lines
-    updateSpawnPreviewTrajectory(universe_state, player_input, ui_state.spawnSettings(), trajectories);
+    if (SHOW_PLANET_PREVIEW_TRAJECTORY)
+    {
+        updateSpawnPreviewTrajectory(universe_state, player_input, ui_state.spawnSettings(), trajectories);
+    }
 
     // I: start a trace from the universe as it is now, or clear the lines that are there
     if (player_input.commands.toggle_trajectories)
@@ -57,21 +107,25 @@ void PhysicsSystem::updateTrajectories(float frame_seconds, const UniverseState&
         else
         {
             clearTrajectories(trajectories);
-            return;
         }
     }
 
-    if (trajectories.status == TraceStatus::Idle)
-    {
-        return; // no lines: waiting for I
-    }
-
-    // Any edit (a spawn, a delete, ...) makes the lines wrong: wipe them and wait for I again
-    if (universeChangedSinceTraceStart(universe_state))
+    // Any edit (a spawn, a delete, turning the ship...) makes the lines wrong: wipe them and wait for I again
+    if (trajectories.status != TraceStatus::Idle && universeChangedSinceTraceStart(universe_state))
     {
         clearTrajectories(trajectories);
-        return;
     }
+
+    // No traced lines: the ship's own preview shows where the burn goes. With them, the traced ship line already does.
+    if (trajectories.status == TraceStatus::Idle)
+    {
+        if (SHOW_SHIP_PREVIEW_TRAJECTORY)
+        {
+            updateShipPreviewTrajectory(universe_state, frame_seconds, trajectories);
+        }
+        return; // no lines: waiting for I
+    }
+    clearShipPreviewTrajectory(trajectories);
 
     trajectories.clock += frame_seconds; // keeps running after Finished, so the newest points still fade in
     advanceIntegratedTrajectories(frame_seconds, trajectories);
@@ -111,25 +165,11 @@ bool PhysicsSystem::universeChangedSinceTraceStart(const UniverseState& universe
 {
     const UniverseState& start = m_trace_start_universe_state;
 
-    if (universe_state.macro_bodies.size() != start.macro_bodies.size() ||
-        universe_state.particles.size() != start.particles.size())
+    if (universe_state.particles.size() != start.particles.size())
     {
         return true;
     }
-    for (size_t i = 0; i < universe_state.macro_bodies.size(); ++i)
-    {
-        const GravitationalBody& now = universe_state.macro_bodies[i];
-        const GravitationalBody& then = start.macro_bodies[i];
-        if (!sameVector(now.position, then.position) || !sameVector(now.velocity, then.velocity) ||
-            now.mass != then.mass || now.radius != then.radius || now.is_force_static != then.is_force_static)
-        {
-            return true;
-        }
-    }
-    // The throttle counts too: it can be changed while planning, and the prediction keeps it
-    return !sameVector(universe_state.ship.center(), start.ship.center()) ||
-           !sameVector(universe_state.ship.velocity(), start.ship.velocity()) ||
-           universe_state.ship.throttle() != start.ship.throttle();
+    return !samePlanetsAndShip(universe_state, start);
 }
 
 void PhysicsSystem::advanceIntegratedTrajectories(float frame_seconds, Trajectories& trajectories)
@@ -195,39 +235,48 @@ void PhysicsSystem::updateSpawnPreviewTrajectory(const UniverseState& universe_s
     const bool is_aiming_planet = player_input.is_aiming_spawn && !player_input.spawn_aim.is_cluster;
     if (!is_aiming_planet || !makeSpawnPreviewBody(player_input.spawn_aim, spawn_settings, body))
     {
+        // Just released: the planet spawns. The ship preview carries on from where this one got, with the planet in.
+        if (player_input.commands.spawn && m_has_spawn_preview &&
+            showsShipPreview(m_preview_universe_state, trajectories))
+        {
+            handOverSpawnPreviewToShipPreview();
+        }
         clearSpawnPreviewTrajectory(trajectories); // not placing a planet (or none would spawn)
         return;
     }
 
     // A different planet than last frame (moved, new velocity, other size or mass...): start again from the beginning
     const GravitationalBody& last = m_preview_spawn_body;
-    // (or the throttle was changed while planning: the preview's ship keeps the throttle it started with)
+    // (or the ship was throttled or turned while planning: the preview's ship keeps the burn it started with)
     bool changed = !m_has_spawn_preview || !sameVector(body.position, last.position) ||
                    !sameVector(body.velocity, last.velocity) || body.mass != last.mass || body.radius != last.radius ||
                    body.is_force_static != last.is_force_static ||
-                   universe_state.ship.throttle() != m_preview_universe_state.ship.throttle();
+                   universe_state.ship.throttle() != m_preview_universe_state.ship.throttle() ||
+                   universe_state.ship.rotation() != m_preview_universe_state.ship.rotation();
     if (changed)
     {
-        // The planets and the ship, plus the planet being placed. NO debris, on purpose: the preview restarts every
-        // time the mouse moves, and debris would make every restart slow (thousands of particles to copy and pull).
-        // So it ignores particle clouds; the traced lines (I) include them.
-        m_preview_universe_state.macro_bodies = universe_state.macro_bodies;
+        // The planets and the ship, plus the planet being placed (no debris: see copyPlanetsAndShip)
+        copyPlanetsAndShip(universe_state, m_preview_universe_state);
         m_preview_universe_state.macro_bodies.push_back(body);
-        m_preview_universe_state.particles.clear();
-        m_preview_universe_state.ship = universe_state.ship;
-        m_preview_universe_state.has_ship = universe_state.has_ship;
-        m_preview_universe_state.world_min_corner = universe_state.world_min_corner; // so the preview bounces too
-        m_preview_universe_state.world_max_corner = universe_state.world_max_corner;
-        m_preview_universe_state.reflective_walls = universe_state.reflective_walls;
-        m_preview_universe_state.has_collision_box = universe_state.has_collision_box;
-        m_preview_universe_state.collision_box_min_corner = universe_state.collision_box_min_corner;
-        m_preview_universe_state.collision_box_max_corner = universe_state.collision_box_max_corner;
+        m_preview_start = m_preview_universe_state; // before any step: what the real universe will be once it spawns
         m_preview_spawn_body = body;
         m_preview_ticks_done = 0;
         m_has_spawn_preview = true;
         trajectories.spawn_preview_path.clear();
         trajectories.spawn_preview_path.push_back({body.position, 0.0f});
+
+        // The ship line comes from this prediction while placing (the ship feels the new planet): the ship preview's
+        // own prediction stops (see updateShipPreviewTrajectory)
+        trajectories.ship_preview_path.clear();
+        m_ship_preview_universe_state = UniverseState();
+        m_ship_preview_start = UniverseState();
+        m_has_ship_preview = false;
+        if (showsShipPreview(universe_state, trajectories))
+        {
+            trajectories.ship_preview_path.push_back({universe_state.ship.center(), 0.0f});
+        }
     }
+    const bool records_ship = showsShipPreview(universe_state, trajectories);
 
     // No speed limit, only the time budget: the line appears as fast as the frame allows
     const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
@@ -238,6 +287,10 @@ void PhysicsSystem::updateSpawnPreviewTrajectory(const UniverseState& universe_s
         if (m_preview_ticks_done % TRAJECTORY_TICKS_PER_POINT == 0)
         {
             trajectories.spawn_preview_path.push_back({m_preview_universe_state.macro_bodies.back().position, 0.0f});
+            if (records_ship)
+            {
+                trajectories.ship_preview_path.push_back({m_preview_universe_state.ship.center(), 0.0f});
+            }
         }
 
         std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - started;
@@ -258,5 +311,91 @@ void PhysicsSystem::clearSpawnPreviewTrajectory(Trajectories& trajectories)
     trajectories.spawn_preview_path.clear();
     trajectories.preview_predicted_seconds = 0.0f;
     m_preview_universe_state = UniverseState();
+    m_preview_start = UniverseState();
     m_has_spawn_preview = false;
+}
+
+bool PhysicsSystem::showsShipPreview(const UniverseState& universe_state, const Trajectories& trajectories) const
+{
+    return SHOW_SHIP_PREVIEW_TRAJECTORY && universe_state.has_ship && trajectories.status == TraceStatus::Idle;
+}
+
+void PhysicsSystem::handOverSpawnPreviewToShipPreview()
+{
+    // Where the placement preview started: the planets and the ship, plus the new planet (last, like a real spawn).
+    // Its own copy, not the real universe: the real planet may already be in it this frame, or not yet.
+    m_ship_preview_start = m_preview_start;
+    // ...and how far it got: the ship preview's line (already drawn from it) just keeps growing
+    m_ship_preview_universe_state = m_preview_universe_state;
+    m_ship_preview_ticks_done = m_preview_ticks_done;
+    m_has_ship_preview = true;
+    m_ship_preview_handover_seconds = SPAWN_HANDOVER_SECONDS;
+}
+
+void PhysicsSystem::updateShipPreviewTrajectory(const UniverseState& universe_state, float frame_seconds,
+                                                Trajectories& trajectories)
+{
+    if (!universe_state.has_ship)
+    {
+        clearShipPreviewTrajectory(trajectories);
+        return;
+    }
+    if (m_has_spawn_preview)
+    {
+        return; // placing a planet: the placement preview draws the ship line (updateSpawnPreviewTrajectory)
+    }
+
+    // Just handed over from a placement: keep the line while the real planet is on its way. Once it is in (the
+    // universe matches the start), or the wait is over (e.g. the spawn was refused), the usual check below takes over.
+    if (m_ship_preview_handover_seconds > 0.0f)
+    {
+        m_ship_preview_handover_seconds -= frame_seconds;
+        if (samePlanetsAndShip(universe_state, m_ship_preview_start))
+        {
+            m_ship_preview_handover_seconds = 0.0f;
+        }
+    }
+
+    // The ship was turned or throttled (or a planet changed): start again from the beginning
+    const bool waiting_for_planet = m_ship_preview_handover_seconds > 0.0f;
+    if (!m_has_ship_preview || (!waiting_for_planet && !samePlanetsAndShip(universe_state, m_ship_preview_start)))
+    {
+        copyPlanetsAndShip(universe_state, m_ship_preview_universe_state);
+        copyPlanetsAndShip(universe_state, m_ship_preview_start);
+        m_ship_preview_ticks_done = 0;
+        m_has_ship_preview = true;
+        trajectories.ship_preview_path.clear();
+        trajectories.ship_preview_path.push_back({universe_state.ship.center(), 0.0f});
+    }
+
+    // Like the placement preview: no speed limit, only its own time budget
+    const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+    while (m_ship_preview_ticks_done < TRAJECTORY_PREVIEW_HORIZON_TICKS)
+    {
+        integrateUniversePhysics(m_ship_preview_universe_state, DebrisContacts::Skip);
+        m_ship_preview_ticks_done += 1;
+        if (m_ship_preview_ticks_done % TRAJECTORY_TICKS_PER_POINT == 0)
+        {
+            trajectories.ship_preview_path.push_back({m_ship_preview_universe_state.ship.center(), 0.0f});
+        }
+
+        std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - started;
+        if (spent.count() >= MAX_PREVIEW_MILLISECONDS_PER_FRAME)
+        {
+            break;
+        }
+    }
+}
+
+void PhysicsSystem::clearShipPreviewTrajectory(Trajectories& trajectories)
+{
+    trajectories.ship_preview_path.clear(); // always: while placing a planet, the placement preview fills it
+    if (!m_has_ship_preview)
+    {
+        return;
+    }
+    m_ship_preview_universe_state = UniverseState();
+    m_ship_preview_start = UniverseState();
+    m_has_ship_preview = false;
+    m_ship_preview_handover_seconds = 0.0f;
 }

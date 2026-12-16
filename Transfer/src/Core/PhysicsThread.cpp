@@ -206,11 +206,11 @@ void PhysicsThread::run()
         else
         {
             owed_game_seconds = 0.0;
-            // Planning mode stops time, but W/S still set up the burn, in real time
-            if (request.runs_simulation && request.is_planning && request.ship_controls.thrust != 0)
+            // Planning mode stops time, but W/S and A/D still set up the burn, in real time
+            const bool steering = request.ship_controls.thrust != 0 || request.ship_controls.rotation != 0;
+            if (request.runs_simulation && request.is_planning && steering)
             {
-                m_physics.adjustThrottleWhilePlanning(m_universe, request.ship_controls,
-                                                      static_cast<float>(real_seconds));
+                m_physics.adjustShipWhilePlanning(m_universe, request.ship_controls, static_cast<float>(real_seconds));
                 needs_publish = true;
             }
         }
@@ -261,9 +261,9 @@ void PhysicsThread::run()
             {
                 wait_seconds = (PHYSICS_TIME_STEP - owed_game_seconds) / request.speed;
             }
-            else if (request.is_planning && request.ship_controls.thrust != 0)
+            else if (request.is_planning && (request.ship_controls.thrust != 0 || request.ship_controls.rotation != 0))
             {
-                wait_seconds = static_cast<double>(PHYSICS_TIME_STEP); // keep moving the throttle smoothly
+                wait_seconds = static_cast<double>(PHYSICS_TIME_STEP); // keep turning / moving the throttle smoothly
             }
             std::unique_lock<std::mutex> lock(m_mutex);
             // Returns when the time is up, or earlier if m_has_news was set (checked first, so a notify that came in

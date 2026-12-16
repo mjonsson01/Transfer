@@ -1597,12 +1597,13 @@ static constexpr SDL_FColor TRAJECTORY_MACRO_COLOR = {0.55f, 0.75f, 1.0f, 1.0f};
 static constexpr SDL_FColor TRAJECTORY_SHIP_COLOR = {0.4f, 1.0f, 0.5f, 1.0f};       // green, like the ship's hitbox
 static constexpr SDL_FColor TRAJECTORY_STATIC_COLOR = {1.0f, 0.65f, 0.2f, 1.0f};    // amber: a static body, no forces
 static constexpr SDL_FColor TRAJECTORY_PREVIEW_COLOR = {0.95f, 0.95f, 0.95f, 1.0f}; // the planet being placed
-static constexpr SDL_FColor TRAJECTORY_TIP_COLOR = {1.0f, 1.0f, 1.0f, 1.0f};        // the bright front while tracing
-static constexpr float TRAJECTORY_LINE_ALPHA = 0.7f;                                // a settled line
-static constexpr float TRAJECTORY_FADE_START_ALPHA = 0.1f;                          // a brand-new piece
-static constexpr float TRAJECTORY_FADE_IN_SECONDS = 0.75f;                          // real seconds from new to settled
-static constexpr int TRAJECTORY_TIP_SEGMENTS = 3; // how much of the front is drawn bright (at most 8: see
-                                                  // the MAX_TRAJECTORY_FRAME_VERTICES check)
+static constexpr SDL_FColor TRAJECTORY_SHIP_PREVIEW_COLOR = {1.0f, 0.4f, 0.85f, 1.0f}; // magenta: the ship's preview
+static constexpr SDL_FColor TRAJECTORY_TIP_COLOR = {1.0f, 1.0f, 1.0f, 1.0f};           // the bright front while tracing
+static constexpr float TRAJECTORY_LINE_ALPHA = 0.7f;                                   // a settled line
+static constexpr float TRAJECTORY_FADE_START_ALPHA = 0.1f;                             // a brand-new piece
+static constexpr float TRAJECTORY_FADE_IN_SECONDS = 0.75f; // real seconds from new to settled
+static constexpr int TRAJECTORY_TIP_SEGMENTS = 3;          // how much of the front is drawn bright (at most 8: see
+                                                           // the MAX_TRAJECTORY_FRAME_VERTICES check)
 static constexpr float TRAJECTORY_TIME_MARK_HALF_LENGTH_POINTS = 5.0f; // each time mark sticks out this far on
                                                                        // screen (UI points)
 
@@ -1771,6 +1772,18 @@ void RenderSystem::buildTrajectoryLines(const GameState& game_state, const UISta
         appendTrajectorySegments(preview_path, 0, preview_path[0].position, preview_style, m_trajectory_frame_vertices);
         if (time_marks)
             appendTrajectoryTimeMarks(preview_path, preview_style, world_units_per_point, m_trajectory_frame_vertices);
+    }
+
+    // The ship's preview (planning mode, no traced lines): live like the placement preview, in its own color
+    const TracedPath& ship_preview_path = trajectories.ship_preview_path;
+    if (!ship_preview_path.empty())
+    {
+        TrajectoryStyle ship_preview_style = {TRAJECTORY_SHIP_PREVIEW_COLOR, false};
+        appendTrajectorySegments(ship_preview_path, 0, ship_preview_path[0].position, ship_preview_style,
+                                 m_trajectory_frame_vertices);
+        if (time_marks)
+            appendTrajectoryTimeMarks(ship_preview_path, ship_preview_style, world_units_per_point,
+                                      m_trajectory_frame_vertices);
     }
 }
 

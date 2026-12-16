@@ -5,6 +5,7 @@
 
 #include "Camera/CameraLimits.hpp"
 #include "Camera/CameraTransform.hpp"
+#include "Camera/ShipCamera.hpp"
 #include "Scenes/TransferScenes.hpp"
 #include "Utilities/CustomMathUtilities.hpp"
 
@@ -61,6 +62,50 @@ void panCamera(CameraState& camera_state, DynamoEngine::Vector2D screen_delta)
     camera_state.offset += screen_delta / camera_state.zoom;
 }
 
+// Where the ship is drawn this frame: between its last two physics positions, like the renderer draws it (Starship
+// vertex shader), so a view that follows it doesn't jitter
+DynamoEngine::Vector2D shipDrawnCenter(const Starship& ship, double render_alpha)
+{
+    return ship.center() - ship.movementThisTick() * (1.0 - render_alpha);
+}
+
+// C: follow the ship, or let the camera go and leave it where it is. Following needs a ship inside the world.
+void toggleShipCamera(CameraState& camera_state, UIState& ui_state, const UniverseState& universe_state,
+                      DynamoEngine::Vector2D ship_center)
+{
+    if (camera_state.follow_ship)
+    {
+        camera_state.follow_ship = false;
+        ui_state.showCameraMessage("Camera: Free");
+        return;
+    }
+    if (!universe_state.has_ship)
+    {
+        ui_state.showCameraMessage("Camera: no starship");
+        return;
+    }
+    // TODO (Marco to decide): what to do when the ship is outside the world. For now the camera stays free.
+    if (!isInsideWorld(ship_center, universe_state.world_min_corner, universe_state.world_max_corner))
+    {
+        ui_state.showCameraMessage("Camera: Starship out of bounds");
+        return;
+    }
+    camera_state.follow_ship = true;
+    camera_state.ship_follow_gap = viewCenter(camera_state) - ship_center; // closed over the next frames: a glide
+    camera_state.ship_lead_points = {0.0, 0.0};                            // grows in as the look-ahead eases
+    ui_state.showCameraMessage("Camera: Starship");
+}
+
+// Panning by hand lets go of the ship
+void letGoOfShip(CameraState& camera_state, UIState& ui_state)
+{
+    if (camera_state.follow_ship)
+    {
+        camera_state.follow_ship = false;
+        ui_state.showCameraMessage("Camera: Free");
+    }
+}
+
 } // namespace
 
 InputSystem::InputSystem()
@@ -106,7 +151,7 @@ void InputSystem::processSystemInputFrame(GameState& game_state, UIState& ui_sta
     const bool runs_simulation = scene.settings().runs_simulation;
     if (runs_simulation)
     {
-        updateCamera(game_state, frame_seconds);
+        updateCamera(game_state, ui_state, frame_seconds);
         updateSpawnPresets(ui_state, frame_seconds);
         translateGameInputs(game_state, ui_state, scenes, player_input, ui_result.pointer_captured);
     }
@@ -178,19 +223,50 @@ void InputSystem::trackDragAnchor(const DynamoEngine::InputEvent& event)
     }
 }
 // --- CAMERA UPDATE --- //
-void InputSystem::updateCamera(GameState& game_state, float frame_seconds)
+void InputSystem::updateCamera(GameState& game_state, UIState& ui_state, float frame_seconds)
 {
     using DynamoEngine::MouseButton;
     CameraState& camera_state = game_state.getCameraStateMutable();
+    const UniverseState& universe_state = game_state.getUniverseState();
     const DynamoEngine::Vector2D mouse_position = m_input.mousePosition(); // Camera math uses doubles
     float scroll = m_input.mouseScrollDeltaThisFrame();
+    ui_state.tickCameraMessage(frame_seconds);
 
-    zoomAroundCursor(camera_state, scroll, mouse_position, frame_seconds);
+    // Where the ship is on screen right now: the universe and alpha are still last frame's, the ones it was drawn with
+    DynamoEngine::Vector2D ship_center = {0.0, 0.0};
+    if (universe_state.has_ship)
+    {
+        ship_center = shipDrawnCenter(universe_state.ship, game_state.getAlpha());
+    }
+    if (m_input.wasKeyPressed(SDL_SCANCODE_C))
+    {
+        toggleShipCamera(camera_state, ui_state, universe_state, ship_center);
+    }
+
+    // Following: zoom around the ship, so it stays put on screen
+    DynamoEngine::Vector2D zoom_anchor = mouse_position;
+    if (camera_state.follow_ship)
+    {
+        zoom_anchor = worldToScreenCoordinates(ship_center, camera_state);
+    }
+    const double zoom_before = camera_state.zoom;
+    zoomAroundCursor(camera_state, scroll, zoom_anchor, frame_seconds);
+    if (camera_state.follow_ship && camera_state.zoom != zoom_before)
+    {
+        // The gap is in world units: re-measure it at the new zoom (the lead is in screen points, so it stays)
+        const DynamoEngine::Vector2D lead_world = camera_state.ship_lead_points / camera_state.zoom;
+        camera_state.ship_follow_gap = viewCenter(camera_state) - ship_center - lead_world;
+    }
 
     // Middle-mouse pan: the engine already sums this frame's motion, so no "previous position" bookkeeping
     if (m_input.isMouseButtonDown(MouseButton::Middle))
     {
-        panCamera(camera_state, m_input.mousePositionDeltaThisFrame());
+        const DynamoEngine::Vector2D mouse_move = m_input.mousePositionDeltaThisFrame();
+        if (mouse_move.x_val != 0.0 || mouse_move.y_val != 0.0)
+        {
+            letGoOfShip(camera_state, ui_state);
+        }
+        panCamera(camera_state, mouse_move);
     }
 
     // Arrow keys pan too (trackpads have no middle button). A drag moves the world WITH the mouse, so looking right
@@ -211,10 +287,58 @@ void InputSystem::updateCamera(GameState& game_state, float frame_seconds)
         const double window_scale =
             DynamoEngine::UIRoot::fitScale({camera_state.window_width, camera_state.window_height});
         const double pan_speed = CAMERA_KEY_PAN_SPEED * window_scale;
+        letGoOfShip(camera_state, ui_state);
         panCamera(camera_state, arrow_direction * (-pan_speed * frame_seconds));
     }
 
+    // (While following, followShip moves the camera later this frame, with this frame's universe)
+
+    camera_state.debug_view_push_back =
+        keepViewInsideWorld(camera_state, universe_state.world_min_corner, universe_state.world_max_corner);
+}
+
+void InputSystem::followShip(GameState& game_state, UIState& ui_state, float frame_seconds)
+{
+    CameraState& camera_state = game_state.getCameraStateMutable();
+    if (!camera_state.follow_ship)
+    {
+        return;
+    }
     const UniverseState& universe_state = game_state.getUniverseState();
+    // The ship flew out of the world (or is gone): let go of it. TODO (Marco to decide): out-of-bounds behavior.
+    if (!universe_state.has_ship)
+    {
+        letGoOfShip(camera_state, ui_state);
+        return;
+    }
+    const DynamoEngine::Vector2D ship_center = shipDrawnCenter(universe_state.ship, game_state.getAlpha());
+    if (!isInsideWorld(ship_center, universe_state.world_min_corner, universe_state.world_max_corner))
+    {
+        camera_state.follow_ship = false;
+        ui_state.showCameraMessage("Camera: Starship out of bounds");
+        return;
+    }
+
+    // The look-ahead follows how fast the ship moves ON SCREEN: its velocity, times the simulation speed (stopped
+    // while planning), times the zoom
+    double simulation_speed = ui_state.getEffectiveSimulationSpeed();
+    if (ui_state.getIsPlanning())
+    {
+        simulation_speed = 0.0;
+    }
+    const DynamoEngine::Vector2D screen_velocity =
+        universe_state.ship.velocity() * (simulation_speed * camera_state.zoom);
+    const double max_lead_points =
+        CAMERA_MAX_LEAD_SHARE * std::min(camera_state.window_width, camera_state.window_height) / 2.0;
+    const DynamoEngine::Vector2D target_lead = targetLead(screen_velocity, CAMERA_LOOK_AHEAD_SECONDS, max_lead_points);
+    // Ease the lead toward its target: the same shrinking as the gap, applied to how far the lead is from the target
+    camera_state.ship_lead_points = target_lead + closeFollowGap(camera_state.ship_lead_points - target_lead,
+                                                                 frame_seconds, CAMERA_LEAD_SMOOTHING_SECONDS);
+
+    camera_state.ship_follow_gap =
+        closeFollowGap(camera_state.ship_follow_gap, frame_seconds, CAMERA_FOLLOW_SMOOTHING_SECONDS);
+    centerViewOn(camera_state,
+                 ship_center + camera_state.ship_follow_gap + camera_state.ship_lead_points / camera_state.zoom);
     camera_state.debug_view_push_back =
         keepViewInsideWorld(camera_state, universe_state.world_min_corner, universe_state.world_max_corner);
 }

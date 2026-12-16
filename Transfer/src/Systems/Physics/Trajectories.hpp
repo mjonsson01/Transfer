@@ -37,5 +37,9 @@ struct Trajectories
     float clock = 0.0f;             // real seconds since the trace started (drives the fade-in and the bright tip)
     float predicted_seconds = 0.0f; // how far ahead the traced lines reach so far, in GAME seconds
     float preview_predicted_seconds = 0.0f; // the same for the placement preview (0 when not placing)
+    // Planning mode with no traced lines: where the ship goes in the next TRAJECTORY_PREVIEW_HORIZON_SECONDS if the
+    // burn is held (empty otherwise). Live like the placement preview: it restarts whenever the ship is turned or
+    // throttled.
+    TracedPath ship_preview_path;
     uint32_t trace_id = 0; // +1 every time a trace starts: tells the renderer its uploaded lines are from an old trace
 };

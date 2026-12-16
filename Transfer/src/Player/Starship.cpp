@@ -107,17 +107,16 @@ void Starship::placeAt(const DynamoEngine::Vector2D& top_left_position, const Dy
     adjustThrottle(0, 0.0); // moves the throttle by nothing: only clamps it and sets the matching thrust
 }
 
-void Starship::applyRotation(const ShipControls& controls)
+void Starship::applyRotation(const ShipControls& controls) { turn(controls.rotation, PHYSICS_TIME_STEP); }
+
+void Starship::turn(int direction, double seconds)
 {
-    const double turn_speed = 0.05;
+    // In ticks of time: exactly 1.0 for one tick (x / x is exact), so a tick turns by exactly TURN_PER_TICK, as before
+    const double ticks = seconds / static_cast<double>(PHYSICS_TIME_STEP);
+    // NOTE: the sign is reversed on purpose because the y origin is in the upper left instead of lower left.
+    m_rotation -= direction * TURN_PER_TICK * ticks;
 
-    // NOTE: signs are reversed on purpose because the y origin is in the upper left instead of lower left.
-    if (controls.rotation > 0)
-        m_rotation -= turn_speed;
-    if (controls.rotation < 0)
-        m_rotation += turn_speed;
-
-    // Optional: keep rotation in a sane range to avoid float drift over time
+    // Keep the rotation in a sane range to avoid float drift over time
     m_rotation = std::remainder(m_rotation, DynamoEngine::TWO_PI); // result in [-π, π]
 }
 

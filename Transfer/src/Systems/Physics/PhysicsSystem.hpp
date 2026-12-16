@@ -54,11 +54,11 @@ class PhysicsSystem
     // This frame's spawn, undo and clear requests (PlayerInput::commands), with the spawn panel's settings
     void updateGravBodyInstantiations(UniverseState& universe_state, const PlayerInput& player_input,
                                       const SpawnSettings& spawn_settings);
-    // Planning mode stops time, but W/S still set up the burn: moves the ship's throttle in REAL time (frame_seconds)
-    void adjustThrottleWhilePlanning(UniverseState& universe_state, const ShipControls& ship_controls,
-                                     float frame_seconds);
-    // For a just-loaded level: computes its forces and restarts the debris sort / sweep rhythm, so a level plays out the
-    // same every time it's loaded, however long the game ran before
+    // Planning mode stops time, but W/S and A/D still set up the burn: turns the ship and moves its throttle in REAL
+    // time (frame_seconds)
+    void adjustShipWhilePlanning(UniverseState& universe_state, const ShipControls& ship_controls, float frame_seconds);
+    // For a just-loaded level: computes its forces and restarts the debris sort / sweep rhythm, so a level plays out
+    // the same every time it's loaded, however long the game ran before
     void prepareLoadedUniverse(UniverseState& universe_state);
     // Once per FRAME (not per tick). Planning mode: handles the I request, wipes the lines when the universe was
     // edited, and grows them. Outside planning mode: clears them. Defined in Systems/Physics/TrajectoryPrediction.cpp
@@ -195,6 +195,15 @@ class PhysicsSystem
     void updateSpawnPreviewTrajectory(const UniverseState& universe_state, const PlayerInput& player_input,
                                       const SpawnSettings& spawn_settings, Trajectories& trajectories);
     void clearSpawnPreviewTrajectory(Trajectories& trajectories);
+    // Planning mode, while there are no traced lines: predicts where the ship goes (planets + ship, no debris, like
+    // the placement preview). Restarts whenever the ship or a planet changes, e.g. the ship is turned or throttled.
+    // While a planet is being placed, the placement preview steps the ship too and draws its line instead, so the
+    // ship line already bends around the planet; on release, handOverSpawnPreviewToShipPreview carries it on.
+    void updateShipPreviewTrajectory(const UniverseState& universe_state, float frame_seconds,
+                                     Trajectories& trajectories);
+    bool showsShipPreview(const UniverseState& universe_state, const Trajectories& trajectories) const;
+    void handOverSpawnPreviewToShipPreview();
+    void clearShipPreviewTrajectory(Trajectories& trajectories);
     // The planet a left-button release would spawn right now (defined in PhysicsSystem.cpp next to createMacroBody,
     // built by the same function, so the preview can never disagree with the real spawn). False if none would spawn.
     bool makeSpawnPreviewBody(const SpawnProperties& spawn_aim, const SpawnSettings& spawn_settings,
@@ -256,6 +265,14 @@ class PhysicsSystem
     // Placement preview (its own little prediction, restarted whenever the planet being placed changes)
     UniverseState m_preview_universe_state; // the planets + ship + the planet being placed (always the last body)
     GravitationalBody m_preview_spawn_body; // the planet the preview was started for, to notice when it changes
+    UniverseState m_preview_start;          // the preview universe before its first step (for the ship handover)
     int m_preview_ticks_done = 0;
     bool m_has_spawn_preview = false;
+
+    // Ship preview (the same kind of little prediction, for the ship)
+    UniverseState m_ship_preview_universe_state; // the planets + ship, being stepped forward
+    UniverseState m_ship_preview_start;          // the planets + ship it started from, to notice when they change
+    int m_ship_preview_ticks_done = 0;
+    bool m_has_ship_preview = false;
+    float m_ship_preview_handover_seconds = 0.0f; // > 0: just placed a planet, waiting for it (SPAWN_HANDOVER_SECONDS)
 };
