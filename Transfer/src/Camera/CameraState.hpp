@@ -22,6 +22,12 @@ struct CameraState
     double zoom = STARTUP_ZOOM_VALUE;
     double target_zoom = STARTUP_ZOOM_VALUE; // where scrolling sent the zoom; zoom eases toward it every frame
     DynamoEngine::Vector2D offset = {0.0, 0.0}; // pan offset
+    // The starship camera (C): while on, the view follows the ship at the current zoom (Camera/ShipCamera.hpp).
+    // The view's center = the ship + ship_follow_gap (world units: shrinks to (0, 0) after switching on, the glide)
+    // + ship_lead_points (screen points: the look-ahead along the ship's motion).
+    bool follow_ship = false;
+    DynamoEngine::Vector2D ship_follow_gap = {0.0, 0.0};
+    DynamoEngine::Vector2D ship_lead_points = {0.0, 0.0};
 
     float window_width = static_cast<float>(SCREEN_WIDTH);
     float window_height = static_cast<float>(SCREEN_HEIGHT);

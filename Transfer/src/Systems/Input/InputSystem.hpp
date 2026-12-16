@@ -34,6 +34,10 @@ class InputSystem
     // Rewrites `player_input` for this frame (its one-frame commands are cleared first).
     void processSystemInputFrame(GameState& game_state, UIState& ui_state, DynamoEngine::SceneManager& scenes,
                                  PlayerInput& player_input, float frame_seconds);
+    // The starship camera's move this frame (glide, look-ahead, then keep inside the world). Game calls it right before
+    // rendering, once this frame's universe and alpha are in: the view must follow the ship exactly where it is drawn,
+    // or it shakes by however far the ship moved since last frame.
+    void followShip(GameState& game_state, UIState& ui_state, float frame_seconds);
 
     // Clean up helper
     void cleanUp();
@@ -45,8 +49,9 @@ class InputSystem
     // Lays out and updates the scene's UI for the current window, then gives it this frame's mouse input
     DynamoEngine::UIInputResult updateSceneUI(DynamoEngine::UIRoot& ui, const CameraState& camera_state,
                                               float frame_seconds);
-    // Zoom around the cursor, pan (middle-mouse drag or the arrow keys), then keep the camera inside the world
-    void updateCamera(GameState& game_state, float frame_seconds);
+    // C toggles the starship camera. Zoom around the cursor (around the ship while following it), pan (middle-mouse
+    // drag or the arrow keys: either lets go of the ship), then keep the camera inside the world.
+    void updateCamera(GameState& game_state, UIState& ui_state, float frame_seconds);
     // `pointer_captured`: the UI took the mouse this frame, so a button release there doesn't spawn anything
     void translateGameInputs(GameState& game_state, UIState& ui_state, DynamoEngine::SceneManager& scenes,
                              PlayerInput& player_input, bool pointer_captured);

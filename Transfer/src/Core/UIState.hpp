@@ -112,6 +112,14 @@ class UIState
     // One line under those buttons: how the last export or import went
     const std::string& getLevelFileStatus() const { return m_level_file_status; }
     void setLevelFileStatus(const std::string& status) { m_level_file_status = status; }
+    // A short top-left line after C ("Camera: Starship" / "Camera: Free"), shown for CAMERA_MESSAGE_SECONDS
+    void showCameraMessage(const std::string& message)
+    {
+        m_camera_message = message;
+        m_camera_message_seconds_left = CAMERA_MESSAGE_SECONDS;
+    }
+    void tickCameraMessage(float frame_seconds) { m_camera_message_seconds_left -= frame_seconds; }
+    std::string getCameraMessage() const { return m_camera_message_seconds_left > 0.0f ? m_camera_message : ""; }
 
   private:
     double m_simulation_speed = 1.0;
@@ -139,6 +147,8 @@ class UIState
     std::vector<std::string> m_import_file_names;
     int m_selected_import_file = 0;
     std::string m_level_file_status;
+    std::string m_camera_message;
+    float m_camera_message_seconds_left = 0.0f;
     bool m_show_trajectory_time_marks = true;
     ProfilerOverlay m_profiler_overlay = ProfilerOverlay::Off;
     std::vector<std::string> m_frame_profiler_lines;

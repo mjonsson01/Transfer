@@ -262,8 +262,8 @@ std::unique_ptr<Scene> buildStartMenuScene(SceneManager& scenes, UIState& ui_sta
 }
 
 // The sandbox's UI, shared by the game scene and the test scene: readouts (top-left), visor and profiler overlay
-// (top-right), the sliders and the spawn panel (bottom)
-void addSandboxUI(DynamoEngine::UIRoot& ui, UIState& ui_state, GameState& game_state)
+// (top-right), the sliders and the spawn panel (bottom). `scene_title` ("" for none) is the readouts' first line.
+void addSandboxUI(DynamoEngine::UIRoot& ui, UIState& ui_state, GameState& game_state, const std::string& scene_title)
 {
     // Top-left, one line each: the FPS counter, the throttle, then the planning mode readouts
     // The FPS counter, and next to it how fast the simulation is really running: the speed slider's value when the
@@ -310,12 +310,25 @@ void addSandboxUI(DynamoEngine::UIRoot& ui, UIState& ui_state, GameState& game_s
     preview_label->setPlacement({.size = {0.0f, READOUT_LINE_HEIGHT}});
     preview_label->setTextSource([&game_state]() { return previewReadout(game_state); });
 
+    // For a moment after C: which camera is on ("Camera: Starship" / "Camera: Free"), or why it couldn't switch
+    std::unique_ptr<UILabel> camera_mode_label = std::make_unique<UILabel>("");
+    camera_mode_label->setPlacement({.size = {0.0f, READOUT_LINE_HEIGHT}});
+    camera_mode_label->setTextSource([&ui_state]() { return ui_state.getCameraMessage(); });
+
     std::unique_ptr<UIColumn> readouts = std::make_unique<UIColumn>(0.0f);
     readouts->setPlacement({.align = UIAlign::TopLeft, .margin = TOP_CORNER_MARGIN});
+    // In the readouts column rather than top-center, where the profiler overlay and the F3 lines would run into it
+    if (!scene_title.empty())
+    {
+        std::unique_ptr<UILabel> title_label = std::make_unique<UILabel>(scene_title);
+        title_label->setPlacement({.size = {0.0f, READOUT_LINE_HEIGHT}});
+        readouts->addChild(std::move(title_label));
+    }
     readouts->addChild(std::move(fps_label));
     readouts->addChild(std::move(throttle_label));
     readouts->addChild(std::move(planning_label));
     readouts->addChild(std::move(preview_label));
+    readouts->addChild(std::move(camera_mode_label));
 
     // TEMPORARY (camera limit check, 2026-11-25), shown with F3: where the camera is, the world's edges, and how far
     // keepViewInsideWorld pushed the camera back this frame. Remove (with CameraState::debug_view_push_back) when done.
@@ -486,7 +499,7 @@ void addSandboxUI(DynamoEngine::UIRoot& ui, UIState& ui_state, GameState& game_s
 std::unique_ptr<Scene> buildGameScene(UIState& ui_state, GameState& game_state)
 {
     std::unique_ptr<Scene> scene = makeScene(SceneSettings::simulation(), ui_state);
-    addSandboxUI(scene->ui(), ui_state, game_state);
+    addSandboxUI(scene->ui(), ui_state, game_state, "");
     return scene;
 }
 
@@ -691,7 +704,7 @@ class TestVisualScene : public Scene
 std::unique_ptr<Scene> buildTestVisualScene(UIState& ui_state, GameState& game_state)
 {
     std::unique_ptr<TestVisualScene> scene = std::make_unique<TestVisualScene>(ui_state, game_state);
-    addSandboxUI(scene->ui(), ui_state, game_state);
+    addSandboxUI(scene->ui(), ui_state, game_state, "TEST SCENE: collision box");
 
     // The box sliders, above the sandbox's sliders. The scene owns its UI, so the sliders can't outlive `test_scene`.
     TestVisualScene* test_scene = scene.get();
@@ -714,11 +727,6 @@ std::unique_ptr<Scene> buildTestVisualScene(UIState& ui_state, GameState& game_s
     box_slider_row->addChild(std::move(box_width_slider));
     box_slider_row->addChild(std::move(box_height_slider));
     scene->ui().addChild(std::move(box_slider_row));
-
-    // Say which scene this is, top-center
-    std::unique_ptr<UILabel> test_label = std::make_unique<UILabel>("TEST SCENE: collision box");
-    test_label->setPlacement({.align = UIAlign::TopCenter, .size = {0.0f, READOUT_LINE_HEIGHT}, .margin = 10.0f});
-    scene->ui().addChild(std::move(test_label));
 
     return scene;
 }

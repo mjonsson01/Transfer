@@ -161,7 +161,14 @@ stops from 3 K to 300,000 K in `temperatureColor`, matching VisorKey.cpp). Check
   conduction between touching bodies, Newton cooling to 3 K (tau = COOLING_SECONDS_PER_RADIUS 6 s per px of radius). Bounciness
   depends on temperature (molten soft, vapor stiff again).
 - Planning mode (P): time stops; I traces 180 s of lines for planets + ship (no collisions in the prediction); dragging a spawn shows
-  a 30 s placement preview (planets + ship + the new planet, no debris).
+  a 30 s placement preview (planets + ship + the new planet, no debris). W/S and A/D still set up the burn, in real time
+  (`PhysicsSystem::adjustShipWhilePlanning`, `Starship::turn`; a tick of A/D is bit-identical to before, so determinism holds).
+  With no traced lines, a magenta 30 s ship preview (planets + ship, no debris; `updateShipPreviewTrajectory`) shows where the
+  held burn goes and restarts on every turn or throttle change. Turning (rotation) now wipes the traced lines, like throttle.
+  While a planet is being placed, the ship line comes from the placement preview's own prediction (its ship feels the new
+  planet, no extra cost); on release `handOverSpawnPreviewToShipPreview` carries it on and holds it (SPAWN_HANDOVER_SECONDS)
+  until the real planet arrives from the physics thread, so the line doesn't snap back for a frame or two.
+  Each preview has its own switch in GameSystemConstants.hpp: SHOW_PLANET_PREVIEW_TRAJECTORY, SHOW_SHIP_PREVIEW_TRAJECTORY (both true).
 
 ---
 
@@ -275,6 +282,19 @@ stops from 3 K to 300,000 K in `temperatureColor`, matching VisorKey.cpp). Check
   in `HLSL/VisorColors.hlsli`, shared with the body shader (both MakeTransfer scripts pass `-I` for it).
 - Star positions use hand-made floats from mt19937 (not std::uniform_real_distribution, which differs between Mac and Windows).
 
+**Starship camera (C, 2026-12-15)**: `Camera/ShipCamera`; `InputSystem::updateCamera` toggles `CameraState::follow_ship`,
+  `InputSystem::followShip` moves the view. On: the view glides to the ship at the current zoom (the gap between view center
+  and ship, `ship_follow_gap`, shrinks with CAMERA_FOLLOW_SMOOTHING_SECONDS), then stays on it exactly. Look-ahead: the view
+  leads the ship along its on-screen motion (`ship_lead_points`, screen points: velocity x sim speed x zoom x
+  CAMERA_LOOK_AHEAD_SECONDS, capped at CAMERA_MAX_LEAD_SHARE of the half window, eased with CAMERA_LEAD_SMOOTHING_SECONDS).
+  GOTCHA: followShip must run AFTER takeUniverseFromPhysics and setAlpha (Game::run calls it right before rendering). Run with
+  input (last frame's universe and alpha), the camera trailed the drawn ship by one frame's motion, which varies with how
+  ticks land in frames: heavy shake at speed (Marco saw it when throttling and steering).
+  Scrolling zooms about the ship; panning (arrows / middle mouse) lets go. Off: the camera stays where it is. A top-left line
+  (`UIState::showCameraMessage`, CAMERA_MESSAGE_SECONDS) says "Camera: Starship" / "Camera: Free" / "Camera: no starship".
+  OPEN (Marco to decide): the ship outside the world. For now C refuses and a followed ship that leaves drops to Free, both with
+  "Camera: Starship out of bounds". Near the world's edge keepViewInsideWorld still wins (the ship sits off center).
+
 **Open: features (let Marco pick the order)**
 - **Keyboard text input (UI text field):** first use is naming a level export. The engine already forwards SDL text events
   (InputEventType::TextInput); still needed are a text field widget, focus handling, and SDL_StartTextInput / SDL_StopTextInput.
@@ -290,7 +310,7 @@ stops from 3 K to 300,000 K in `temperatureColor`, matching VisorKey.cpp). Check
 - Tooltips: hover text on spawn panel sliders / checkboxes, the visor dropdown and the preset bar. Needs an engine hover delay plus a
   tooltip element drawn above everything else.
 - Rotation brush: a spawn tool that gives what it creates (or what it paints over) a spin. Exact behavior TBD with Marco.
-- Camera: C recenters on the ship; toggle free vs soft-follow camera. World size as the master setting (zoom-out limited to where the
+- Camera: World size as the master setting (zoom-out limited to where the
   world fills the window, star field sized to the world) instead of MIN_ZOOM. Trackpad-native pan/pinch (needs horizontal wheel
   support in the input layer).
 - Spawn flag UI: a dropdown of meaningful flag combinations instead of independent checkboxes (decide precedence rules first).
@@ -298,6 +318,10 @@ stops from 3 K to 300,000 K in `temperatureColor`, matching VisorKey.cpp). Check
   (seam = Starship::applyThrust); RCS rotation would mean real angular physics.
 - Feedback when a spawn is refused (budget full): sound / flash / text. Level design will set per-level body limits.
 - Velocity arrows on fast bodies can get very long: cap their length or scale them separately if it clutters.
+- Tuning without recompiling (Marco likes this, later): move feel values (camera times, look-ahead, thrust, UI timings, colors)
+  out of GameSystemConstants.hpp into a JSON tuning file (nlohmann/json is already in), reloaded on a key press while playing;
+  maybe later an F-key debug panel with live sliders (the UI sliders exist). Meanwhile, group related constants (e.g. a
+  CameraTuning struct) instead of one flat list. Engine limits (timestep, buffer sizes) stay compiled constants.
 - Mark thermo-off bodies visually (e.g. a faint outline).
 - Re-trace automatically after a throttle change instead of waiting for I (Marco's call).
 - Visor styling: row gaps, a selected-row look, a real "Realistic" coloring, the Charge view.

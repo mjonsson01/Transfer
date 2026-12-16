@@ -42,9 +42,13 @@ constexpr int SCREEN_WIDTH = 1280;
 
 constexpr bool VIEW_DEBUG = false;
 // Whether the player's ship is in the universe when the game starts (off for now, while other systems are ironed out)
-constexpr bool RUN_GAME_WITH_PLAYER_SHIP = false;
+constexpr bool RUN_GAME_WITH_PLAYER_SHIP = true;
 // Demo: start with a sun, a moon and a small planet at the moon's L4 point, in planning mode (Scenes/LagrangeDemo)
 constexpr bool START_WITH_LAGRANGE_DEMO = false;
+// Planning mode's live 30 s prediction lines, each on its own: where a planet being placed goes (white), and where the
+// ship goes if the burn is held (magenta; it bends around a planet being placed). The traced lines (I) are separate.
+constexpr bool SHOW_PLANET_PREVIEW_TRAJECTORY = true;
+constexpr bool SHOW_SHIP_PREVIEW_TRAJECTORY = true;
 
 // Spawn presets on the number keys 1 to SPAWN_PRESET_COUNT: tap to load one, hold this long to save over it
 constexpr int SPAWN_PRESET_COUNT = 4;
@@ -81,6 +85,17 @@ const double CAMERA_ZOOM_SMOOTHING_SECONDS = 0.08;
 // How fast the arrow keys pan the camera, in UI points per second (screen points at 1280 x 720; it grows with the
 // window like the UI), so it feels the same at any zoom and any window size
 const double CAMERA_KEY_PAN_SPEED = 900.0;
+
+// The starship camera (C): how quickly the view glides over to the ship when switched on (the time to cover ~63% of
+// the way), and how long the top-left "Camera: ..." line stays up afterwards
+const double CAMERA_FOLLOW_SMOOTHING_SECONDS = 0.25;
+const float CAMERA_MESSAGE_SECONDS = 2.0f;
+// Its look-ahead: the view leads the ship by where it will be on screen this many seconds from now, at most
+// CAMERA_MAX_LEAD_SHARE of the way from the window's center to its nearest edge. The lead itself eases (time to
+// cover ~63% of a change), so steering swings the view around gently instead of snapping it.
+const double CAMERA_LOOK_AHEAD_SECONDS = 0.5;
+const double CAMERA_MAX_LEAD_SHARE = 0.35;
+const double CAMERA_LEAD_SMOOTHING_SECONDS = 0.6;
 
 // Velocity arrows: one per macro body while planning, plus the spawn aim's
 constexpr int VERTICES_PER_VELOCITY_VECTOR = 9; // shaft quad (6) + arrowhead (3)

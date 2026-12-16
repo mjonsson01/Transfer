@@ -1471,11 +1471,13 @@ void PhysicsSystem::cleanupMacroBodies(UniverseState& universe_state)
     particles.erase(new_end, particles.end());
 }
 
-void PhysicsSystem::adjustThrottleWhilePlanning(UniverseState& universe_state, const ShipControls& ship_controls,
-                                                float frame_seconds)
+void PhysicsSystem::adjustShipWhilePlanning(UniverseState& universe_state, const ShipControls& ship_controls,
+                                            float frame_seconds)
 {
     if (universe_state.has_ship)
     {
+        // Turn first: adjustThrottle then points the thrust along the new nose (as applyRotation, applyThrust do)
+        universe_state.ship.turn(ship_controls.rotation, frame_seconds);
         universe_state.ship.adjustThrottle(ship_controls.thrust, frame_seconds);
     }
 }

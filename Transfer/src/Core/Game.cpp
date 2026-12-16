@@ -168,6 +168,11 @@ void Game::run()
             alpha = static_cast<float>(std::clamp(ticks_since_publish, 0.0, 1.0));
         }
         m_game_state.setAlpha(alpha);
+        // The starship camera moves now, with this frame's universe and alpha: exactly where the ship will be drawn
+        if (runs_simulation)
+        {
+            m_input_system.followShip(m_game_state, m_ui_state, frame_seconds);
+        }
 
         Uint64 render_start = SDL_GetPerformanceCounter();
         Game::renderFrame();
