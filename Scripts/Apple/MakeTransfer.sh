@@ -1,11 +1,11 @@
 #!/bin/bash
-# Builds the game into build/: lints the engine, compiles the HLSL shaders to MSL, then configures and
-# builds with CMake. Needs Scripts/Apple/SetupDependencies.sh to have been run once.
+# Builds the game into build/: compiles the HLSL shaders to MSL, then configures and builds with CMake
+# (the build also lints the engine and the game, see cmake/Lint.cmake). Needs Scripts/Apple/SetupDependencies.sh to have been run once.
 #   Scripts/Apple/MakeTransfer.sh           Release, incremental (fast iteration)
 #   Scripts/Apple/MakeTransfer.sh release   Release, full clean rebuild
 #   Scripts/Apple/MakeTransfer.sh debug     Debug, incremental
 #   Scripts/Apple/MakeTransfer.sh clean     delete build/ and stop
-#   SKIP_TIDY=1 Scripts/Apple/MakeTransfer.sh   skip the clang-tidy pass
+#   SKIP_TIDY=1 Scripts/Apple/MakeTransfer.sh   build without the clang-tidy lint
 set -eEuo pipefail
 
 # Run from the repo root (two folders up from this script) no matter where the script was launched from
@@ -52,16 +52,6 @@ case "$ARG_LOWER" in
 esac
 
 # =====================================================
-# Lint engine code (non-fatal; SKIP_TIDY=1 to skip)
-# =====================================================
-if [[ "${SKIP_TIDY:-0}" != "1" ]]; then
-    echo "Running clang-tidy on DynamoEngine..."
-    if ! Scripts/Apple/TidyEngine.sh; then
-        echo "WARNING: clang-tidy reported findings (see above). Continuing build." >&2
-    fi
-fi
-
-# =====================================================
 # Compile HLSL -> MSL
 # =====================================================
 
@@ -98,7 +88,12 @@ mkdir -p "$BUILD_DIR"
 cd "$BUILD_DIR"
 
 # --- Run CMake and build ---
-cmake .. -DCMAKE_BUILD_TYPE=$BUILD_TYPE
+# Lint is part of the build (cmake/Lint.cmake); passed every time, because CMake remembers the last value
+LINT_OPTION="ON"
+if [[ "${SKIP_TIDY:-0}" == "1" ]]; then
+    LINT_OPTION="OFF"
+fi
+cmake .. -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DTRANSFER_LINT=$LINT_OPTION
 # --parallel: compile on every core (without it, cmake --build compiles one file at a time)
 cmake --build . --parallel "$(sysctl -n hw.ncpu)"
 

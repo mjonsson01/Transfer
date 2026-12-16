@@ -6,9 +6,9 @@ Windows scripts are in `Windows/` and macOS scripts are in `Apple/`. Both sets h
 | Windows                                 | macOS                                | What it does                                                                          |
 |-----------------------------------------|--------------------------------------|----------------------------------------------------------------------------------------|
 | `Scripts\Windows\SetupDependencies.bat` | `Scripts/Apple/SetupDependencies.sh` | **Run once after cloning.** Installs SDL3, SDL3_ttf, shadercross and nlohmann/json into `ThirdParty/` |
-| `Scripts\Windows\MakeTransfer.bat`      | `Scripts/Apple/MakeTransfer.sh`      | Lints the engine, compiles the shaders, builds the game into `build/`                  |
+| `Scripts\Windows\MakeTransfer.bat`      | `Scripts/Apple/MakeTransfer.sh`      | Compiles the shaders, builds the game into `build/` (the build lints, see below)      |
 | `Scripts\Windows\RunTests.bat`          | `Scripts/Apple/RunTests.sh`          | Builds and runs the unit tests in `build-tests/`                                       |
-| `Scripts\Windows\TidyEngine.bat`        | `Scripts/Apple/TidyEngine.sh`        | Runs clang-tidy over the engine (MakeTransfer also runs it)                            |
+| `Scripts\Windows\TidyEngine.bat`        | `Scripts/Apple/TidyEngine.sh`        | Runs clang-tidy over every engine file by hand (e.g. with `--fix`)                     |
 | `Scripts\Windows\CheckDeterminism.bat`  | `Scripts/Apple/CheckDeterminism.sh`  | Builds the game, runs its physics determinism check, compares with the Mac reference   |
 
 ## First-time setup
@@ -37,7 +37,11 @@ Each folder has a `VERSION.txt` that records what's installed.
 ## Useful options
 
 - `MakeTransfer [debug|release|clean]`: no argument gives an incremental Release build, `release` gives a full clean rebuild, `debug` gives an incremental Debug build, and `clean` deletes `build/`.
-- `SKIP_TIDY=1` (`set SKIP_TIDY=1` on Windows) makes MakeTransfer skip the clang-tidy pass.
+- `SKIP_TIDY=1` (`set SKIP_TIDY=1` on Windows) makes MakeTransfer build without the lint (`-DTRANSFER_LINT=OFF`).
+- **Lint:** every build (MakeTransfer, VS Code, Visual Studio) runs clang-tidy on the engine and the game, with the
+  rules in `Transfer/src/.clang-tidy`, and prints a summary per pass (`Lint (Engine): ...`, `Lint (Game): ...`) counted
+  over all files. Only files changed since the last build are linted again; findings never stop the build. To lint
+  everything from scratch, delete `build/Lint/`. Details in `cmake/Lint.cmake`.
 - `RunTests -R <name>`: any extra arguments go to ctest (`-R` runs only the tests whose names match).
 - `TidyEngine --fix`: any extra arguments go to clang-tidy.
 - `CheckDeterminism [nobuild]`: `nobuild` skips the build and runs the existing one. On the Mac, `CheckDeterminism update` saves the output as the new reference (`Notes/determinism_check_mac.txt`).

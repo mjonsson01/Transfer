@@ -1,11 +1,11 @@
 @echo off
-REM Builds the game into build\: lints the engine, compiles the HLSL shaders to SPIR-V, then configures and
-REM builds with CMake. Needs Scripts\Windows\SetupDependencies.bat to have been run once.
+REM Builds the game into build\: compiles the HLSL shaders to SPIR-V, then configures and builds with CMake
+REM (the build also lints the engine and the game, see cmake\Lint.cmake). Needs Scripts\Windows\SetupDependencies.bat to have been run once.
 REM   Scripts\Windows\MakeTransfer.bat           Release, incremental (fast iteration)
 REM   Scripts\Windows\MakeTransfer.bat release   Release, full clean rebuild
 REM   Scripts\Windows\MakeTransfer.bat debug     Debug, incremental
 REM   Scripts\Windows\MakeTransfer.bat clean     delete build\ and stop
-REM   set SKIP_TIDY=1                            skip the clang-tidy pass
+REM   set SKIP_TIDY=1                            build without the clang-tidy lint
 setlocal enabledelayedexpansion
 
 REM Run from the repo root (two folders up from this script) no matter where the script was launched from
@@ -51,15 +51,6 @@ if %DO_CLEAN% EQU 1 (
 if not exist "%BUILD_DIR%" mkdir "%BUILD_DIR%"
 
 REM =====================================================
-REM Lint engine code (non-fatal; set SKIP_TIDY=1 to skip)
-REM =====================================================
-if not "%SKIP_TIDY%"=="1" (
-    echo Running clang-tidy on DynamoEngine...
-    call "%~dp0TidyEngine.bat"
-    if errorlevel 1 echo WARNING: clang-tidy reported findings ^(see above^). Continuing build.
-)
-
-REM =====================================================
 REM Compile HLSL -> SPIR-V
 REM =====================================================
 set "SHADERCROSS=ThirdParty\ShaderCross\bin\shadercross.exe"
@@ -89,7 +80,10 @@ echo Shaders compiled successfully.
 
 REM --- Configure and Build ---
 echo Building TransferGame (%CONFIG%)...
-cmake -S . -B %BUILD_DIR% -DCMAKE_BUILD_TYPE=%CONFIG%
+REM Lint is part of the build (cmake\Lint.cmake); passed every time, because CMake remembers the last value
+set LINT_OPTION=ON
+if "%SKIP_TIDY%"=="1" set LINT_OPTION=OFF
+cmake -S . -B %BUILD_DIR% -DCMAKE_BUILD_TYPE=%CONFIG% -DTRANSFER_LINT=%LINT_OPTION%
 if %ERRORLEVEL% NEQ 0 exit /b 1
 
 cmake --build %BUILD_DIR% --config %CONFIG% --parallel %NUMBER_OF_PROCESSORS%

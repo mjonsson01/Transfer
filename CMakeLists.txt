@@ -243,6 +243,11 @@ add_custom_target(buildTransfer
 
 
 # ----------------------------------
+# Lint: clang-tidy over the engine and the game on every build (cmake/Lint.cmake)
+# ----------------------------------
+include("${CMAKE_SOURCE_DIR}/cmake/Lint.cmake")
+
+# ----------------------------------
 # Unit tests (googletest) -- off for game builds; Scripts/<Windows|Apple>/RunTests turns them on.
 # Two binaries: DynamoEngineTests (Tests/DynamoEngine) and TransferTests (Tests/Game).
 # ----------------------------------

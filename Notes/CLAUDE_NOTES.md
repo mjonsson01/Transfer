@@ -243,8 +243,13 @@ stops from 3 K to 300,000 K in `temperatureColor`, matching VisorKeyConstants.hp
    trajectory line colors -> Constants/Rendering/TrajectoryLineConstants, its debug overlay colors -> DebugOverlayConstants. Still wide: GravitationalBody.hpp
    (SPAWN_TEMPERATURE), UIState.hpp (TARGET_FPS, SPAWN_PRESET_COUNT, VIEW_DEBUG) and CameraState.hpp (screen size, startup
    zoom) use constants as field defaults, so many files see them: move those defaults into constructors in step 4.
-2. Game lint: own .clang-tidy (start from the engine's rules), engine and game run separately, full run every build until the
-   cleanup is done, then only files changed vs master. Fix findings system by system.
+2. Game lint: DONE (uncommitted, 2026-12-16). Shared rules (Transfer/src/.clang-tidy). cmake/Lint.cmake: one build step
+   per file (cmake/LintFile.cmake saves output to build/Lint/<Engine|Game>/), Lint target (ALL) prints both summaries via
+   cmake/LintSummary.cmake on every build, counted over all saved results. Only changed files re-lint (a header change
+   does NOT re-lint the .cpps that include it). TRANSFER_LINT option; MakeTransfer passes SKIP_TIDY through and no
+   longer calls TidyEngine (kept for --fix runs). Game defines come from TransferLib. Mac: first full run 5 s, no-change
+   build ~1 s. Windows untested. First game findings: 3 unused includes (<algorithm> in Starship.hpp and
+   PhysicsSystem.hpp, <random> in RenderSystem.cpp), not fixed yet.
 3. System file splits, moves only (bodies unchanged): one naming table per system (old -> new name, one line each) for Marco
    to edit first. PhysicsSystem, then RenderSystem (one file per thing drawn), TransferScenes (one per scene), InputSystem.
 4. Readability pass, separate commits from the moves: high-level methods read like a story, one job per function.

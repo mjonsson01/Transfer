@@ -3,7 +3,6 @@
 #pragma once
 
 // Standard includes
-#include <algorithm>
 #include <vector>
 
 // Custom includes
